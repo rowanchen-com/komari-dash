@@ -212,8 +212,14 @@
 }
 
 .server-metrics {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 78px 78px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 162px;
   gap: 6px;
+}
+
+.server-speeds {
+  display: grid;
+  grid-template-columns: minmax(58px, max-content) 1fr;
+  column-gap: inherit;
 }
 
 .server-metrics p, .server-list-scroll [data-server-field] p {
@@ -222,24 +228,22 @@
 
 @container (width >= 400px) {
   .server-metrics:has([data-server-field="system"]) {
-    grid-template-columns: 76px repeat(3, minmax(0, 1fr)) 78px 78px;
+    grid-template-columns: 76px repeat(3, minmax(0, 1fr)) 164px;
     gap: 8px;
   }
 }
 
 @container (308px <= width < 326px) {
   .server-metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) 76px 76px;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 157px;
     gap: 5px;
   }
   .server-metrics .text-xs { font-size: 11px; }
 }
 
 @container (width < 308px) {
-  .server-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-  .server-metrics > .server-card-field { grid-column: span 2; }
-  .server-metrics > [data-server-field="upload"],
-  .server-metrics > [data-server-field="download"] { grid-column: span 3; }
+  .server-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .server-speeds { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .server-list-height {

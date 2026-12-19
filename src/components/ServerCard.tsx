@@ -120,7 +120,9 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
               <div className="flex items-center font-semibold text-xs">{stg.toFixed(2)}%</div>
               <ServerUsageBar value={stg} />
             </ServerCardField>
-            <ServerSpeedFields server={server} />
+            <div className="server-speeds">
+              <ServerSpeedFields server={server} />
+            </div>
           </section>
           {showNetTransfer && (
             <section title={trafficTitle} className="flex flex-wrap items-center justify-between gap-1">
