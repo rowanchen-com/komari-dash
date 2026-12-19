@@ -1,9 +1,18 @@
-import { defineConfig } from "vite"
+import { defineConfig, loadEnv } from "vite"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import path from "path"
 
-export default defineConfig({
+function deploymentBase(mode: string) {
+  const base = loadEnv(mode, process.cwd(), "VITE_").VITE_BASE_URL?.trim() || "/"
+  if (!/^\/(?:[\w.-]+\/)*[\w.-]*$/.test(base) || base.split("/").some((part) => part === "." || part === "..")) {
+    throw new Error("VITE_BASE_URL must be a site path such as / or /monitor/")
+  }
+  return base.endsWith("/") ? base : base + "/"
+}
+
+export default defineConfig(({ mode }) => ({
+  base: deploymentBase(mode),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -32,4 +41,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

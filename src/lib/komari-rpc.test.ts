@@ -28,7 +28,7 @@ const nodeResponse = {
 
 afterEach(() => { clearHistoryCaches(); vi.unstubAllGlobals() })
 
-describe("Komari 1.6.0 / 1.6.1 RPC2 adapters", () => {
+describe("Komari 1.7.0 RPC2 adapters", () => {
   it("caches full ping history per node and range without rounding, and can force a refresh", async () => {
     const mock = vi.fn(async (_url: string, options: RequestInit) => {
       const { method, params } = JSON.parse(String(options.body))
@@ -158,7 +158,7 @@ describe("Komari 1.6.0 / 1.6.1 RPC2 adapters", () => {
       ] },
     ] }, "node-1")
     expect(points).toEqual([
-      { timestamp: Date.parse("2026-09-24T20:00:00Z"), up: 0, down: 0 },
+      { timestamp: Date.parse("2026-09-24T20:00:00Z"), up: null, down: 0 },
       { timestamp: Date.parse("2026-09-24T20:01:00Z"), up: 524288, down: 1048576 },
     ])
   })
@@ -401,7 +401,7 @@ describe("Komari 1.6.0 / 1.6.1 RPC2 adapters", () => {
     ], { series: [{ metric_key: "ping.loss", entity_id: "node-1", tags: { task_id: "3" }, points: [
       { time: "2026-08-20T10:00:00Z", value: 1 },
     ] }] }, { stats: [] })
-    expect(data.tasks).toEqual([{ id: "3", weight: 2, name: "Edge", interval: 60, loss: 0 }])
+    expect(data.tasks).toEqual([{ id: "3", weight: 2, name: "Edge", interval: 60, loss: undefined }])
   })
 
   it("combines 24-hour rollups with precise ten-minute metrics using RPC only", async () => {
@@ -417,6 +417,7 @@ describe("Komari 1.6.0 / 1.6.1 RPC2 adapters", () => {
         return new Response(JSON.stringify({ jsonrpc: "2.0", result: { stats: [] } }))
       }
       expect(body.params?.max_points).toBe(2000)
+      expect(body.params?.fill_empty).toBe(body.params?.hours === 24)
       return new Response(JSON.stringify({ jsonrpc: "2.0", result: { series: [{
         metric_key: "ping.latency_ms", entity_id: "node-1", tags: { task_id: "1" },
         points: body.params?.hours === 10 / 60 ? [{ time: "2026-08-20T11:01:00Z", value: 87.125 }] : [

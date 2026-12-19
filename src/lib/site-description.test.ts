@@ -7,6 +7,7 @@ describe("resolveSiteDescription", () => {
     for (const language of ["en", "id", "ja", "zh-TW", "zh"]) {
       const localized = messages[language].Header.desc
       expect(resolveSiteDescription("A simple server monitor tool.", localized)).toBe(localized)
+      expect(resolveSiteDescription("Komari Monitor, a simple server monitoring tool.", localized)).toBe(localized)
       expect(resolveSiteDescription("", localized)).toBe(localized)
     }
   })

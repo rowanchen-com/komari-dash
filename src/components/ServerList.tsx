@@ -250,7 +250,7 @@ export default function ServerListClient() {
         )}
         {/* Contain the scroll gutter margins without clipping card shadows. */}
         <div
-          className="server-list-height flow-root min-w-0 motion-reduce:transition-none [clip-path:inset(-12px)]"
+          className="km-node-display server-list-height flow-root min-w-0 motion-reduce:transition-none [clip-path:inset(-12px)]"
           style={listHeight === undefined ? undefined : { height: listHeight }}
         >
           {inline === "1" ? (

@@ -25,7 +25,9 @@ export class QueryCache<T> {
 
   update(key: string, value: T) {
     const entry = this.entries.get(key)
-    if (entry && entry.expires > Date.now()) entry.value = value
+    if (!entry) return
+    if (entry.expires <= Date.now() || !this.usable(value)) this.entries.delete(key)
+    else entry.value = value
   }
 
   clear() {

@@ -1,8 +1,8 @@
-import { Link } from "react-router"
 import { memo } from "react"
 import ServerFlag from "@/components/ServerFlag"
 import ServerUsageBar from "@/components/ServerUsageBar"
-import { ServerCardField } from "@/components/ServerCardField"
+import { ServerCardField, ServerCardLink } from "@/components/ServerCardField"
+import { trafficDetails } from "@/lib/traffic"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import type { ServerInfo } from "@/types/komari"
@@ -25,13 +25,9 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
   const up = server.status.netOutSpeed / 1024 / 1024
   const down = server.status.netInSpeed / 1024 / 1024
 
-  const saveSession = () => {
-    sessionStorage.setItem("fromMainPage", "true")
-  }
-
   if (!server.online) {
     return (
-      <Link className="server-card-link" to={`/server/${server.uuid}`} onClick={saveSession} style={{ viewTransitionName: `server-${server.uuid}` }}>
+      <ServerCardLink uuid={server.uuid}>
         <Card
           className={cn(
             "flex cursor-pointer flex-col items-center justify-start gap-3 p-3 transition-all hover:shadow-sm hover:ring-stone-300 md:px-5 dark:hover:ring-stone-700",
@@ -59,12 +55,13 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
             </div>
           </ServerCardField>
         </Card>
-      </Link>
+      </ServerCardLink>
     )
   }
 
+  const trafficTitle = showNetTransfer ? trafficDetails(server, t).title : undefined
   return (
-    <Link className="server-card-link" to={`/server/${server.uuid}`} onClick={saveSession} style={{ viewTransitionName: `server-${server.uuid}` }}>
+    <ServerCardLink uuid={server.uuid}>
       <Card
         className={cn(
           "flex cursor-pointer flex-col items-center justify-start gap-3 p-3 transition-all hover:shadow-sm hover:ring-stone-300 md:px-5 dark:hover:ring-stone-700",
@@ -139,7 +136,7 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
             </ServerCardField>
           </section>
           {showNetTransfer && (
-            <section className="flex items-center justify-between gap-1">
+            <section title={trafficTitle} className="flex items-center justify-between gap-1">
               <Badge variant="secondary" className="server-card-field flex-1 items-center justify-center text-nowrap rounded-[8px] border-muted-50 text-[11px] shadow-md shadow-neutral-200/30 dark:shadow-none"
                 style={{ viewTransitionName: `server-${server.uuid}-transfer-upload` }}>
                 {t("ServerCard", "Upload")}:{formatBytes(server.status.netOutTransfer)}
@@ -152,6 +149,6 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
           )}
         </div>
       </Card>
-    </Link>
+    </ServerCardLink>
   )
 })

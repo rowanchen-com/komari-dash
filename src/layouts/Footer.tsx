@@ -11,7 +11,7 @@ export default function Footer() {
   }, [])
 
   return (
-    <footer className="mx-auto flex w-full max-w-5xl items-center justify-between">
+    <footer className="km-footer mx-auto flex w-full max-w-5xl items-center justify-between">
       <section className="flex flex-col">
         <p className="mt-3 flex gap-1 text-[13px] font-light tracking-tight text-neutral-600/50 dark:text-neutral-300/50">
           Powered by{" "}

@@ -34,6 +34,12 @@ function hasSameServerSnapshot(prev: ServerInfo, next: ServerInfo): boolean {
     prev.region === next.region &&
     prev.public_remark === next.public_remark &&
     prev.version === next.version &&
+    prev.traffic.mode === next.traffic.mode &&
+    prev.traffic.start === next.traffic.start &&
+    prev.traffic.end === next.traffic.end &&
+    prev.traffic.calibrated === next.traffic.calibrated &&
+    prev.traffic.limit === next.traffic.limit &&
+    prev.traffic.limitType === next.traffic.limitType &&
     prev.host.os === next.host.os &&
     prev.host.kernel === next.host.kernel &&
     prev.host.cpu === next.host.cpu &&

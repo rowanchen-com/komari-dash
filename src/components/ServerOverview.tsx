@@ -59,7 +59,7 @@ export default function ServerOverviewClient() {
   }
 
   return (
-    <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <section className="km-summary-card grid grid-cols-2 gap-4 lg:grid-cols-4">
       <Card onClick={() => updateStatus("all")} className="group cursor-pointer transition-all hover:ring-blue-500 dark:hover:ring-blue-600">
         <CardContent className="flex h-full items-center px-6 py-3">
           <section className="flex flex-col gap-1">

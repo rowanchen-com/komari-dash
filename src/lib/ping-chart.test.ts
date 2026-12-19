@@ -1,7 +1,34 @@
 import { describe, expect, it } from "vitest"
-import { getPingChartTicks, smoothPingChartData } from "@/lib/ping-chart"
+import { getPingChartTicks, groupPingPoints, pingSummary, smoothPingChartData } from "@/lib/ping-chart"
 
 describe("ping chart parity", () => {
+  const task = { id: "1", name: "Tokyo", interval: 30, weight: 1 }
+
+  it("does not claim zero latency or zero loss when there are no measurements", () => {
+    expect(pingSummary(task, [])).toEqual({ latest: "--", min: "--", max: "--", loss: "--" })
+    expect(pingSummary({ ...task, valid: 0, loss: 100 }, [{ created_at: 1, avg_delay: 12 }]))
+      .toEqual({ latest: "--", min: "--", max: "--", loss: "100.00 %" })
+    expect(pingSummary({ ...task, latest: 0, min: 0, max: 12, loss: 0.5, loss_approximate: true }, []))
+      .toEqual({ latest: "0.00ms", min: "0", max: "12", loss: "≈0.50 %" })
+  })
+
+  it("keeps missing and staggered timestamps distinct and resets smoothing after loss", () => {
+    const series = groupPingPoints({
+      tasks: [task, { ...task, id: "2" }],
+      points: Array.from({ length: 16 }, (_, index) => ({
+        taskId: index === 11 ? "2" : "1", time: new Date(index * 1000).toISOString(),
+        value: index === 12 ? null : index > 12 ? 80 : 12, loss: index === 12 ? 100 : 0,
+      })),
+    })
+    const all = smoothPingChartData(series.all, "All", ["1", "2"])
+    expect(all[11]).not.toHaveProperty("ping_1")
+    expect(all[12].ping_1).toBeNull()
+    expect(all[13].ping_1).toBe(80)
+    const single = smoothPingChartData(series.byTask.get("1")!, "1", ["1", "2"])
+    expect(single[11]).toMatchObject({ avg_delay: null, packet_loss: 100 })
+    expect(single[12].avg_delay).toBe(80)
+  })
+
   it("omits the Komari rollup's first edge tick but keeps the right 10:00 tick", () => {
     const start = new Date(2026, 8, 24, 10).getTime()
     const data = Array.from({ length: 97 }, (_, index) => ({

@@ -41,7 +41,8 @@ const MapTooltip = memo(function MapTooltip() {
         {sortedServers.map((server) => (
           <Link
             to={`/server/${server.id}`}
-            key={server.name}
+            state={{ fromOverview: true }}
+            key={server.id}
             className="flex items-center gap-1.5 py-0.5 text-neutral-500 transition-colors hover:text-black dark:text-neutral-400 dark:hover:text-white"
           >
             <span

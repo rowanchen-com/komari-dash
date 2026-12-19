@@ -18,9 +18,15 @@ describe("buildNetworkChartData", () => {
 
   it("plots sub-0.01 M/s traffic even when the header rounds to 0.00 M/s", () => {
     const [point] = buildNetworkChartData([{ timestamp: 4000, up: 1024, down: 2048 }])
-    expect(point.upload.toFixed(2)).toBe("0.00")
+    expect(point.upload?.toFixed(2)).toBe("0.00")
     expect(point.upload).toBeGreaterThan(0)
-    expect(point.download).toBeGreaterThan(point.upload)
+    expect(point.download).toBeGreaterThan(point.upload!)
+  })
+
+  it("does not draw missing upload samples as zeros or let them change the scale", () => {
+    const points = buildNetworkChartData([{ timestamp: 1, up: null, down: 2.5 * MiB }])
+    expect(points[0]).toEqual({ ts: "1", upload: null, download: 2.5 })
+    expect(getNetworkAxisMax(points)).toBe(3)
   })
 
   it("plots the recent one-minute samples instead of duplicating a delayed reading", () => {

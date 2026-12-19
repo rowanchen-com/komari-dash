@@ -3,7 +3,11 @@ import type { SVGProps } from "react"
 // Extract platform identifier from full OS string (e.g. "Ubuntu 22.04.3 LTS" -> "ubuntu")
 function extractPlatform(os: string): string {
   if (!os) return ""
-  const lower = os.toLowerCase()
+  const lower = os.toLowerCase().trim()
+  if (/\blinux mint\b/.test(lower)) return "linuxmint"
+  if (/\brhel(?=\b|\d)/.test(lower)) return "redhat"
+  if (/\barch\b/.test(lower)) return "arch"
+  if (/\bwin(?:dows)?(?=\b|\d)/.test(lower)) return "windows"
   // Check for known platforms in the OS string
   const platforms = [
     "almalinux", "alpine", "aosc", "archlinux", "archlabs", "artix",
@@ -13,12 +17,11 @@ function extractPlatform(os: string): string {
     "nixos", "openbsd", "opensuse", "pop-os", "pop!_os",
     "raspberry", "redhat", "red hat", "rocky", "sabayon",
     "slackware", "solus", "ubuntu", "void", "zorin",
-    "openwrt", "immortalwrt", "darwin", "macos", "windows", "amazon",
+    "openwrt", "immortalwrt", "darwin", "macos", "amazon",
   ]
   for (const p of platforms) {
     if (lower.includes(p)) return p
   }
-  if (lower.includes("arch")) return "arch"
   if (lower.includes("linux")) return "linux"
   return lower.split(/\s+/)[0] || ""
 }
@@ -63,7 +66,7 @@ export function GetOsName(os: string): string {
 }
 
 export function IsWindows(os: string): boolean {
-  return os.toLowerCase().includes("windows")
+  return extractPlatform(os) === "windows"
 }
 
 export function MageMicrosoftWindows(props: SVGProps<SVGSVGElement>) {

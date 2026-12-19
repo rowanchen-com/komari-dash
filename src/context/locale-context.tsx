@@ -11,6 +11,10 @@ export const localeItems = [
 export const messages: Record<string, Record<string, Record<string, string>>> = {
   zh: {
     Overview: { title: "概览", time: "当前时间" },
+    Traffic: {
+      cycle: "流量周期", agent: "Agent 上报", monthly: "按月", fixed_days: "固定天数", manual: "手动重置", calibrated: "已校准",
+      quota: "流量配额", sum: "双向合计", max: "较大值", min: "较小值", up: "仅上传", down: "仅下载",
+    },
     ServerOverview: {
       total: "服务器总数", online: "在线服务器", offline: "离线服务器",
       network: "网络", error: "请检查服务器连接",
@@ -50,6 +54,10 @@ export const messages: Record<string, Record<string, Record<string, string>>> = 
   },
   en: {
     Overview: { title: "Overview", time: "Current time" },
+    Traffic: {
+      cycle: "Traffic cycle", agent: "Agent reported", monthly: "Monthly", fixed_days: "Fixed days", manual: "Manual reset", calibrated: "Calibrated",
+      quota: "Traffic quota", sum: "Combined", max: "Higher direction", min: "Lower direction", up: "Upload only", down: "Download only",
+    },
     ServerOverview: {
       total: "Total Servers", online: "Online", offline: "Offline",
       network: "Network", error: "Check server connection",
@@ -89,6 +97,10 @@ export const messages: Record<string, Record<string, Record<string, string>>> = 
   },
   id: {
     Overview: { title: "Ikhtisar", time: "Waktu saat ini" },
+    Traffic: {
+      cycle: "Siklus trafik", agent: "Laporan agen", monthly: "Bulanan", fixed_days: "Jumlah hari tetap", manual: "Reset manual", calibrated: "Dikalibrasi",
+      quota: "Kuota trafik", sum: "Gabungan", max: "Nilai terbesar", min: "Nilai terkecil", up: "Hanya unggah", down: "Hanya unduh",
+    },
     ServerOverview: {
       total: "Total Server", online: "Server Online", offline: "Server Offline",
       network: "Jaringan", error: "Periksa koneksi server",
@@ -127,6 +139,10 @@ export const messages: Record<string, Record<string, Record<string, string>>> = 
   },
   ja: {
     Overview: { title: "概要", time: "現在時刻" },
+    Traffic: {
+      cycle: "通信量の集計期間", agent: "エージェント報告", monthly: "毎月", fixed_days: "固定日数", manual: "手動リセット", calibrated: "補正済み",
+      quota: "通信量の上限", sum: "送受信合計", max: "大きい方", min: "小さい方", up: "送信のみ", down: "受信のみ",
+    },
     ServerOverview: {
       total: "サーバー総数", online: "オンライン", offline: "オフライン",
       network: "ネットワーク", error: "サーバー接続を確認してください",
@@ -166,6 +182,10 @@ export const messages: Record<string, Record<string, Record<string, string>>> = 
   },
   "zh-TW": {
     Overview: { title: "概覽", time: "當前時間" },
+    Traffic: {
+      cycle: "流量週期", agent: "Agent 回報", monthly: "按月", fixed_days: "固定天數", manual: "手動重設", calibrated: "已校準",
+      quota: "流量配額", sum: "雙向合計", max: "較大值", min: "較小值", up: "僅上傳", down: "僅下載",
+    },
     ServerOverview: {
       total: "伺服器總數", online: "線上伺服器", offline: "離線伺服器",
       network: "網路", error: "請檢查伺服器連線",
@@ -205,23 +225,31 @@ export const messages: Record<string, Record<string, Record<string, string>>> = 
   },
 }
 
+function resolveLanguage(language: string) {
+  const normalized = language.trim().replace(/_/g, "-").toLowerCase()
+  if (!/^[a-z0-9-]{2,32}$/.test(normalized)) return
+  const [base, region] = normalized.split("-")
+  if (base === "zh") return ["tw", "hk", "mo", "hant"].includes(region) ? "zh-TW" : "zh"
+  if (base === "ja" || base === "id" || base === "en") return base
+}
+
 function detectLang(): string {
-  const stored = localStorage.getItem("language")
-  let language = stored || navigator.language
+  const stored = localStorage.getItem("language")?.trim()
   if (stored) {
+    let language = stored
     try {
       const parsed = JSON.parse(stored)
       if (typeof parsed === "string") language = parsed
     } catch {
-      // The official setting is normally stored as a plain string.
+      // Komari normally stores a plain language tag.
     }
+    const locale = resolveLanguage(language)
+    if (locale) return locale
   }
-
-  const normalized = language.trim().replace(/_/g, "-").toLowerCase()
-  if (/^zh-(tw|hk|mo|hant)/.test(normalized)) return "zh-TW"
-  if (normalized.startsWith("zh")) return "zh"
-  if (normalized.startsWith("ja")) return "ja"
-  if (normalized.startsWith("id")) return "id"
+  for (const candidate of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+    const locale = resolveLanguage(candidate)
+    if (locale) return locale
+  }
   return "en"
 }
 

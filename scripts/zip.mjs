@@ -1,10 +1,16 @@
-import { createWriteStream } from "fs"
+import { createWriteStream, readFileSync } from "fs"
 import { resolve, dirname } from "path"
 import { fileURLToPath } from "url"
 import { ZipArchive } from "archiver"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, "..")
+
+const { version } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"))
+const theme = JSON.parse(readFileSync(resolve(root, "komari-theme.json"), "utf8"))
+if (theme.version !== version || (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== version)) {
+  throw new Error("Theme, package and release tag must match the target Komari version.")
+}
 
 const output = createWriteStream(resolve(root, "KomariDash.zip"))
 const archive = new ZipArchive({ zlib: { level: 9 } })

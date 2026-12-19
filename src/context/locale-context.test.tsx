@@ -36,6 +36,20 @@ describe("theme languages", () => {
       .toContain("id:Ikhtisar")
   })
 
+  it("uses the first supported browser language and rejects malformed prefix matches", () => {
+    vi.stubGlobal("localStorage", { getItem: () => "invalid" })
+    vi.stubGlobal("navigator", { languages: ["fr-FR", "zh-Hant-TW", "ja-JP"] })
+    expect(renderToStaticMarkup(<LocaleProvider><CurrentLanguage /></LocaleProvider>))
+      .toContain("zh-TW:概覽")
+  })
+
+  it("prefers the stored Komari language over the browser list", () => {
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify("ja_JP") })
+    vi.stubGlobal("navigator", { languages: ["zh-CN", "en-US"] })
+    expect(renderToStaticMarkup(<LocaleProvider><CurrentLanguage /></LocaleProvider>))
+      .toContain("ja:概要")
+  })
+
   it("supplies five translations for every managed setting without changing its key or default", () => {
     const languages = ["en", "id", "ja", "zh-CN", "zh-TW"]
     expect(Object.keys(theme.configuration.name).sort()).toEqual([...languages].sort())

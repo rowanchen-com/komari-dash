@@ -1,5 +1,5 @@
 import { Home, Languages, Moon, Sun, SunMoon } from "lucide-react"
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 import { useEffect, useState } from "react"
 import { useCommand } from "@/context/command-context"
 import { useServerData } from "@/context/server-data-context"
@@ -20,6 +20,7 @@ export function DashCommand() {
   const { data } = useServerData()
   const { isOpen, closeCommand, toggleCommand } = useCommand()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { setTheme } = useTheme()
   const { t, setLocale } = useLocale()
 
@@ -84,7 +85,7 @@ export function DashCommand() {
               key={server.uuid}
               value={server.name}
               onSelect={() => {
-                navigate(`/server/${server.uuid}`)
+                navigate(`/server/${server.uuid}`, { state: { fromOverview: pathname === "/" } })
                 closeCommand()
               }}
             >

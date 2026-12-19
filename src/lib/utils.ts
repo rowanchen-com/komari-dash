@@ -11,7 +11,7 @@ export function formatBytes(bytes: number, decimals = 2) {
   const k = 1024
   const dm = decimals < 0 ? 0 : decimals
   const sizes = ["Bytes", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"]
-  const index = Math.floor(Math.log(bytes) / Math.log(k))
+  const index = Math.max(0, Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k))))
   return `${Number.parseFloat((bytes / k ** index).toFixed(dm))} ${sizes[index]}`
 }
 
@@ -90,7 +90,7 @@ export function getCountryCode(region: string): string | null {
   return region.toUpperCase()
 }
 
-export function getThemeSetting<T>(settings: Record<string, unknown> | null | undefined, key: string, defaultValue: T): T {
-  if (!settings || !(key in settings)) return defaultValue
-  return settings[key] as T
+export function getThemeSetting(settings: Record<string, unknown> | null | undefined, key: string, defaultValue: boolean): boolean {
+  const value = settings?.[key]
+  return typeof value === "boolean" ? value : defaultValue
 }

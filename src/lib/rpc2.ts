@@ -84,7 +84,7 @@ export async function rpcCall<TParams, TResult>(
     }
     if (params !== undefined) body.params = params
 
-    const response = await fetch("/api/rpc2", {
+    const response = await fetch(`${import.meta.env.BASE_URL}api/rpc2`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

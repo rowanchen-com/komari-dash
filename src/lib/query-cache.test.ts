@@ -4,6 +4,14 @@ import { QueryCache } from "./query-cache"
 afterEach(() => vi.useRealTimers())
 
 describe("bounded memory query cache", () => {
+  it("evicts a previously populated result when its last point expires", async () => {
+    const cache = new QueryCache<number[]>(1000, 2, (items) => items.length > 0)
+    await cache.load("a", async () => [1])
+    cache.update("a", [])
+    expect(cache.peek("a")).toBeUndefined()
+    expect(await cache.load("a", async () => [2])).toEqual([2])
+  })
+
   it("does not deliver a queued cached response after a permission-related clear", async () => {
     const cache = new QueryCache<number[]>(1000, 2, () => true)
     await cache.load("a", async () => [1])

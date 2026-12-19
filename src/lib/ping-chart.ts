@@ -1,6 +1,47 @@
+import type { PingChartData, PingChartTask } from "@/types/komari"
+
 export interface PingDisplayPoint {
   created_at: number
   [key: string]: number | null
+}
+
+export const pingDataKey = (taskId: string) => `ping_${taskId}`
+
+export function groupPingPoints(data: PingChartData) {
+  const byTask = new Map<string, PingDisplayPoint[]>()
+  const merged = new Map<number, PingDisplayPoint>()
+  for (const task of data.tasks) byTask.set(task.id, [])
+  for (const point of data.points) {
+    const time = Date.parse(point.time)
+    const samples = byTask.get(point.taskId)
+    if (!samples || !Number.isFinite(time)) continue
+    samples.push({ created_at: time, avg_delay: point.value, packet_loss: point.loss })
+    const row: PingDisplayPoint = merged.get(time) ?? { created_at: time }
+    row[pingDataKey(point.taskId)] = point.value
+    merged.set(time, row)
+  }
+  return { byTask, all: [...merged.values()] }
+}
+
+export function pingSummary(task: PingChartTask, samples: readonly PingDisplayPoint[]) {
+  const noDelay = task.valid === 0 || task.loss === 100
+  let latest = noDelay ? undefined : task.latest
+  let min = noDelay ? undefined : task.min
+  let max = noDelay ? undefined : task.max
+  if (!noDelay && (latest === undefined || min === undefined || max === undefined)) {
+    for (const { avg_delay: delay } of samples) {
+      if (delay == null) continue
+      if (task.latest === undefined) latest = delay
+      if (task.min === undefined) min = Math.min(min ?? delay, delay)
+      if (task.max === undefined) max = Math.max(max ?? delay, delay)
+    }
+  }
+  return {
+    latest: latest === undefined ? "--" : `${latest.toFixed(2)}ms`,
+    min: min?.toFixed(0) ?? "--",
+    max: max?.toFixed(0) ?? "--",
+    loss: task.loss === undefined ? "--" : `${task.loss_approximate ? "≈" : ""}${task.loss.toFixed(2)} %`,
+  }
 }
 
 export function getPingChartTicks(data: readonly PingDisplayPoint[]): number[] {
@@ -45,20 +86,31 @@ export function smoothPingChartData<T extends PingDisplayPoint>(
     return ewma
   }
 
-  const ewmaHistory: Record<string, number> = {}
-  return data.map((point, index) => {
-    if (index < windowSize - 1) return point
-    const window = data.slice(index - windowSize + 1, index + 1)
+  const keys = activeChart === "All" ? taskIds.map(pingDataKey) : ["avg_delay"]
+  const windows = new Map<string, number[]>()
+  const ewmaHistory = new Map<string, number>()
+  return data.map((point) => {
     const smoothed: PingDisplayPoint = { ...point }
-    const keys = activeChart === "All" ? taskIds.map((taskId) => `ping_${taskId}`) : ["avg_delay"]
     for (const key of keys) {
-      const values = window.map((entry) => entry[key]).filter((value): value is number => typeof value === "number")
+      // An absent key belongs to another task; an explicit null breaks this series.
+      if (!(key in point)) continue
+      const value = point[key]
+      if (value === null) {
+        windows.delete(key)
+        ewmaHistory.delete(key)
+        continue
+      }
+      const values = windows.get(key) ?? []
+      values.push(value)
+      windows.set(key, values)
+      if (values.length < windowSize) continue
+      if (values.length > windowSize) values.shift()
       const processed = processValues(values)
       if (processed === null) continue
-      ewmaHistory[key] = ewmaHistory[key] === undefined
-        ? processed
-        : alpha * processed + (1 - alpha) * ewmaHistory[key]
-      smoothed[key] = ewmaHistory[key]
+      const previous = ewmaHistory.get(key)
+      const next = previous === undefined ? processed : alpha * processed + (1 - alpha) * previous
+      ewmaHistory.set(key, next)
+      smoothed[key] = next
     }
     return smoothed as T
   })

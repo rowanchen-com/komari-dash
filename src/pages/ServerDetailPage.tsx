@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from "react-router"
+import { useParams, useLocation, useNavigate } from "react-router"
 import { useServerData, type ServerDataWithTimestamp } from "@/context/server-data-context"
 import { useEffect, useRef, useState, useCallback, useMemo, Component, type ReactNode } from "react"
 import countries from "i18n-iso-countries"
@@ -15,13 +15,15 @@ import { SwitchUI } from "@/components/ui/switch-ui"
 import { Progress } from "@/components/ui/progress"
 import { cn, formatBytes, formatUptime, formatRelativeTime, formatDateTime, getMemPercent, getDiskPercent, getSwapPercent, isEmojiFlag, getCountryCode } from "@/lib/utils"
 import { buildNetworkChartData, combineNetworkHistory, getNetworkAxisMax } from "@/lib/network-chart"
-import { getPingChartTicks, smoothPingChartData } from "@/lib/ping-chart"
+import { getPingChartTicks, groupPingPoints, pingDataKey, pingSummary, smoothPingChartData } from "@/lib/ping-chart"
+import { usePingChart } from "@/hooks/usePingChart"
 import { getServerHistory } from "@/lib/server-history"
+import { trafficDetails } from "@/lib/traffic"
 import { useLocale } from "@/context/locale-context"
-import type { PingChartData as KomariPingChartData, PingChartTask, ServerInfo } from "@/types/komari"
-import { clearHistoryCaches, fetchNetworkMetricHistory, fetchPingChartData, fetchPingMetricStats, fetchRecentPingChartPoints, getCachedPingChartData, mergePingPoints, updateCachedPingChartData, type NetworkSpeedSample } from "@/lib/komari-rpc"
+import type { PingChartData, ServerInfo } from "@/types/komari"
+import { clearHistoryCaches, fetchNetworkMetricHistory, type NetworkSpeedSample } from "@/lib/komari-rpc"
 import { getRetryDelay, isAuthorizationError } from "@/lib/rpc2"
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ComposedChart, XAxis, YAxis } from "recharts"
+import { Area, AreaChart, CartesianGrid, Line, LineChart, LineDrawShape, ComposedChart, XAxis, YAxis, type LineDrawShapeProps } from "recharts"
 
 countries.registerLocale(enLocale)
 const isPageVisible = () => document.visibilityState !== "hidden"
@@ -42,6 +44,7 @@ function getCountryDisplayName(countryCode: string): string {
 export default function ServerDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const { data, error, isLoading, history, networkHistory } = useServerData()
   const { t, locale } = useLocale()
   const [currentTab, setCurrentTab] = useState<"Detail" | "Network">("Detail")
@@ -51,10 +54,10 @@ export default function ServerDetailPage() {
   const server = data?.servers.find((s) => s.uuid === id)
 
   const goBack = () => {
-    if (sessionStorage.getItem("fromMainPage")) {
+    if (state?.fromOverview) {
       navigate(-1)
     } else {
-      navigate("/")
+      navigate("/", { replace: true })
     }
   }
 
@@ -82,8 +85,9 @@ export default function ServerDetailPage() {
     )
   }
 
+  const traffic = trafficDetails(server, t)
   return (
-    <main className="mx-auto grid w-full max-w-5xl gap-2">
+    <div className="km-page-instance mx-auto grid w-full min-w-0 max-w-5xl gap-2">
       {/* Header */}
       <div
         onClick={goBack}
@@ -139,6 +143,15 @@ export default function ServerDetailPage() {
         </InfoCard>
         <InfoCard label={t("ServerDetail", "Upload")}><div className="text-xs">{formatBytes(server.status.netOutTransfer)}</div></InfoCard>
         <InfoCard label={t("ServerDetail", "Download")}><div className="text-xs">{formatBytes(server.status.netInTransfer)}</div></InfoCard>
+        {server.traffic.mode && server.traffic.mode !== "agent" && (
+          <InfoCard label={t("Traffic", "cycle")}>
+            <div className="text-xs">{traffic.source}</div>
+            {traffic.period && <div className="text-xs tabular-nums">{traffic.period}</div>}
+          </InfoCard>
+        )}
+        {traffic.quota && traffic.quotaLabel && (
+          <InfoCard label={traffic.quotaLabel}><div className="text-xs">{traffic.quota}</div></InfoCard>
+        )}
       </section>
 
       {/* Info row 4: boot time, last active */}
@@ -167,23 +180,23 @@ export default function ServerDetailPage() {
 
       {/* Charts (Detail tab) */}
       {currentTab === "Detail" && (
-      <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-        <CpuChart uuid={id!} history={history} server={server} />
-        <MemChart uuid={id!} history={history} server={server} />
-        <DiskChart uuid={id!} history={history} server={server} />
-          <NetworkRealtimeChart server={server} recent={networkHistory[server.uuid] ?? []} />
-        <ConnRealtimeChart uuid={id!} history={history} />
-        <ProcessChart uuid={id!} history={history} server={server} />
-      </section>
+        <section className="km-load-chart grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <CpuChart uuid={server.uuid} history={history} server={server} />
+          <MemChart uuid={server.uuid} history={history} server={server} />
+          <DiskChart uuid={server.uuid} history={history} server={server} />
+          <NetworkRealtimeChart key={server.uuid} server={server} recent={networkHistory[server.uuid] ?? []} />
+          <ConnRealtimeChart uuid={server.uuid} history={history} />
+          <ProcessChart uuid={server.uuid} history={history} server={server} />
+        </section>
       )}
 
       {/* Network tab */}
       {currentTab === "Network" && (
-        <NetworkPingErrorBoundary>
-          <NetworkPingCharts uuid={id!} />
+        <NetworkPingErrorBoundary key={server.uuid}>
+          <NetworkPingCharts uuid={server.uuid} />
         </NetworkPingErrorBoundary>
       )}
-    </main>
+    </div>
   )
 }
 
@@ -606,26 +619,16 @@ class NetworkPingErrorBoundary extends Component<{ children: ReactNode }, { hasE
 }
 
 /* ── Network Ping Charts ── */
-interface PingChartData {
-  created_at: number
-  [key: string]: number | null
-}
-
-interface PingTaskChartPoint extends PingChartData {
-  avg_delay: number | null
-  packet_loss: number | null
-}
-
-const pingDataKey = (taskId: string) => `ping_${taskId}`
+const emptyPingData: PingChartData = { tasks: [], points: [] }
 
 function NetworkPingCharts({ uuid }: { uuid: string }) {
   const { t } = useLocale()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [tasks, setTasks] = useState<PingChartTask[]>([])
-  const [chartData, setChartData] = useState<Record<string, PingTaskChartPoint[]>>({})
-  const [formattedData, setFormattedData] = useState<PingChartData[]>([])
-  const [activeChart, setActiveChart] = useState<string>("All")
+  const { data, failed } = usePingChart(uuid)
+  const snapshot = data ?? emptyPingData
+  const { tasks } = snapshot
+  const { byTask, all } = useMemo(() => groupPingPoints(snapshot), [snapshot])
+  const [selected, setSelected] = useState("All")
+  const activeChart = byTask.has(selected) ? selected : "All"
   const [isPeakEnabled, setIsPeakEnabled] = useState(false)
 
   const taskIds = useMemo(() => tasks.map((task) => task.id), [tasks])
@@ -644,128 +647,14 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
     return cfg
   }, [taskIds, taskMap, t])
 
-  useEffect(() => {
-    let cancelled = false
-    const controller = new AbortController()
-    let currentData: KomariPingChartData | null = getCachedPingChartData(uuid) ?? null
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined
-    let refreshCount = 0
-    let refreshing = false
-    let failures = 0
-    let nextDelay: number | null = 15_000
-    setActiveChart("All")
-    const showData = (data: KomariPingChartData) => {
-      currentData = data
-      updateCachedPingChartData(uuid, data)
-      setTasks(data.tasks)
-      const byTask: Record<string, PingTaskChartPoint[]> = {}
-      const loadedTaskMap = new Map(data.tasks.map((task) => [task.id, task]))
-
-      for (const task of data.tasks) {
-        byTask[task.id] = []
-      }
-
-      for (const point of data.points) {
-        const task = loadedTaskMap.get(point.taskId)
-        if (!task) continue
-        byTask[task.id].push({
-          created_at: Date.parse(point.time),
-          avg_delay: point.value,
-          packet_loss: point.loss,
-        })
-      }
-
-      for (const key of Object.keys(byTask)) {
-        byTask[key].sort((a, b) => a.created_at - b.created_at)
-      }
-
-      setChartData(byTask)
-
-      const merged = new Map<number, PingChartData>()
-      for (const [taskId, records] of Object.entries(byTask)) {
-        for (const record of records) {
-          const point = merged.get(record.created_at) ?? { created_at: record.created_at }
-          point[pingDataKey(taskId)] = record.avg_delay
-          merged.set(record.created_at, point)
-        }
-      }
-      setFormattedData([...merged.values()].sort((a, b) => a.created_at - b.created_at))
-    }
-    const load = async () => {
-      if (refreshing || cancelled || !isPageVisible()) return
-      refreshing = true
-      if (refreshTimer) clearTimeout(refreshTimer)
-      try {
-        refreshCount++
-        if (!currentData?.points.length || !getCachedPingChartData(uuid) || refreshCount % 20 === 0) {
-          const next = await fetchPingChartData(uuid, 24, controller.signal, refreshCount % 20 === 0)
-          if (!cancelled) {
-            showData(next)
-            setError(next.points.length > 0 ? null : "no_data")
-          }
-        } else {
-          const [recent, stats] = await Promise.all([
-            fetchRecentPingChartPoints(uuid, 1, controller.signal),
-            fetchPingMetricStats(uuid, 24, controller.signal),
-          ])
-          if (!cancelled) {
-            const knownTasks = new Set(currentData.tasks.map((task) => task.id))
-            if (recent.some((point) => !knownTasks.has(point.taskId))) {
-              const next = await fetchPingChartData(uuid, 24, controller.signal, true)
-              if (!cancelled) { showData(next); setError(next.points.length > 0 ? null : "no_data") }
-            } else {
-              const points = mergePingPoints(currentData.points, recent, false, Date.now() - 24 * 3_600_000)
-              const byTask = new Map(stats.stats.filter((stat) => stat.entity_id === uuid).map((stat) => [stat.task_id, stat]))
-              const tasks = currentData.tasks.map((task) => {
-                const stat = byTask.get(task.id)
-                return stat ? { ...task, loss: stat.loss, min: stat.min, max: stat.max, latest: stat.latest } : task
-              })
-              showData({ tasks, points })
-              setError(points.length > 0 ? null : "no_data")
-            }
-          }
-        }
-        failures = 0
-        nextDelay = 15_000
-      } catch (error) {
-        if (cancelled) return
-        nextDelay = getRetryDelay(error, ++failures, 15_000)
-        if (isAuthorizationError(error)) {
-          clearHistoryCaches()
-          showData({ tasks: [], points: [] })
-          currentData = null
-        }
-        if (!cancelled && !currentData) setError("fetch_error")
-      } finally {
-        refreshing = false
-        if (!cancelled) setLoading(false)
-        if (!cancelled && nextDelay !== null && isPageVisible()) refreshTimer = setTimeout(load, nextDelay)
-      }
-    }
-    const resume = () => { if (isPageVisible()) { failures = 0; void load() } }
-    setLoading(!currentData)
-    setError(null)
-    if (currentData) showData(currentData)
-    void load()
-    document.addEventListener("visibilitychange", resume)
-    window.addEventListener("focus", resume)
-    return () => {
-      cancelled = true
-      if (refreshTimer) clearTimeout(refreshTimer)
-      controller.abort()
-      document.removeEventListener("visibilitychange", resume)
-      window.removeEventListener("focus", resume)
-    }
-  }, [uuid])
-
-  const rawDisplayData = activeChart === "All" ? formattedData : (chartData[activeChart] || [])
+  const rawDisplayData = byTask.get(activeChart) ?? all
 
   const displayData = useMemo(
     () => isPeakEnabled ? smoothPingChartData(rawDisplayData, activeChart, taskIds) : rawDisplayData,
     [isPeakEnabled, activeChart, rawDisplayData, taskIds],
   )
 
-  if (loading) {
+  if (!data && !failed) {
     return (
       <div className="flex items-center justify-center py-10">
         <Loader visible />
@@ -773,7 +662,7 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
     )
   }
 
-  if (error === "no_data") {
+  if (data && !data.points.length) {
     return (
       <div className="flex flex-col items-center justify-center p-8">
         <p className="mb-2 font-medium text-lg">{t("ServerDetail", "networkUnavailable")}</p>
@@ -782,7 +671,7 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
     )
   }
 
-  if (error) {
+  if (!data) {
     return (
       <div className="flex flex-col items-center justify-center p-8">
         <p className="font-medium text-sm opacity-40">{t("ServerDetail", "error")}</p>
@@ -791,7 +680,7 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
   }
 
   return (
-    <Card>
+    <Card className="km-ping-chart min-w-0">
       <CardHeader className="flex flex-col items-stretch space-y-0 overflow-hidden rounded-t-lg p-0 sm:flex-row">
         <div className="flex flex-none flex-col justify-center gap-1 border-b px-6 py-4">
           <CardTitle className="flex flex-none items-center gap-0.5 text-md">
@@ -802,40 +691,35 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
               {taskIds.length} {t("ServerDetail", "monitorCount")}
             </CardDescription>
             <div className="flex items-center space-x-2">
-              <SwitchUI checked={isPeakEnabled} onCheckedChange={setIsPeakEnabled} />
+              <SwitchUI id="Peak" checked={isPeakEnabled} onCheckedChange={setIsPeakEnabled} />
               <Label className="text-xs" htmlFor="Peak">
                 {t("ServerDetail", "peak_cut")}
               </Label>
             </div>
           </div>
         </div>
-        <div className="flex w-full flex-wrap">
-          {taskIds.map((taskId) => {
-            const task = taskMap.get(taskId)
-            const data = chartData[taskId] || []
-            const delays = data
-              .map((item) => item.avg_delay)
-              .filter((value): value is number => typeof value === "number")
-            const lastDelay = task?.latest ?? delays[delays.length - 1] ?? 0
-            const minDelay = task?.min ?? (delays.length > 0 ? Math.min(...delays) : 0)
-            const maxDelay = task?.max ?? (delays.length > 0 ? Math.max(...delays) : 0)
+        <div className="flex w-full min-w-0 flex-wrap">
+          {tasks.map((task) => {
+            const taskId = task.id
+            const summary = pingSummary(task, byTask.get(taskId) ?? [])
             return (
               <button
                 type="button"
                 key={taskId}
                 data-active={activeChart === taskId}
-                className="relative z-30 flex grow basis-0 cursor-pointer flex-col justify-center gap-1 border-neutral-200 border-b px-6 py-4 text-left data-[active=true]:bg-muted/50 sm:border-t-0 sm:border-l sm:px-6 dark:border-neutral-800"
-                onClick={() => setActiveChart((prev) => prev === taskId ? "All" : taskId)}
+                aria-pressed={activeChart === taskId}
+                className="km-ping-metric-stat relative z-30 flex min-w-0 grow basis-40 cursor-pointer flex-col justify-center gap-1 border-neutral-200 border-b px-6 py-4 text-left data-[active=true]:bg-muted/50 sm:border-t-0 sm:border-l sm:px-6 dark:border-neutral-800"
+                onClick={() => setSelected((prev) => prev === taskId ? "All" : taskId)}
               >
-                <span className="whitespace-nowrap text-muted-foreground text-xs">{task?.name || taskId}</span>
+                <span className="max-w-full text-muted-foreground text-xs [overflow-wrap:anywhere]">{task.name}</span>
                 <div className="flex flex-col gap-0.5">
                   <span className="font-bold text-md leading-none sm:text-lg">
-                    {lastDelay.toFixed(2)}ms
+                    {summary.latest}
                   </span>
-                  <div className="flex items-center gap-2 text-[10px]">
-                    <span className="text-green-500">↓{minDelay.toFixed(0)}</span>
-                    <span className="text-red-500">↑{maxDelay.toFixed(0)}</span>
-                    <span className="text-muted-foreground">{(task?.loss ?? 0).toFixed(2)} %</span>
+                  <div className="flex flex-wrap items-center gap-x-2 text-[10px]">
+                    <span className="text-green-500">↓{summary.min}</span>
+                    <span className="text-red-500">↑{summary.max}</span>
+                    <span className="text-muted-foreground">{summary.loss}</span>
                   </div>
                 </div>
               </button>
@@ -860,8 +744,7 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
               ticks={getPingChartTicks(displayData)}
               tickFormatter={(value) => {
                 const date = new Date(value)
-                const minutes = date.getMinutes()
-                return minutes === 0 ? `${date.getHours()}:00` : `${date.getHours()}:${minutes}`
+                return `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`
               }}
             />
             <YAxis
@@ -875,6 +758,7 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
             {activeChart !== "All" && (
               <YAxis
                 yAxisId="packet-loss"
+                domain={[0, 100]}
                 orientation="right"
                 tickLine={false}
                 axisLine={false}
@@ -955,7 +839,10 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
                   dot={false}
                   dataKey={pingDataKey(taskId)}
                   stroke={getColor(idx)}
-                  connectNulls={true}
+                  // Only skip timestamps from other probes. Explicit nulls break the curve.
+                  shape={(props: LineDrawShapeProps) => (
+                    <LineDrawShape {...props} points={props.points?.filter((_, i) => displayData[i]?.[pingDataKey(taskId)] !== undefined)} />
+                  )}
                   yAxisId="delay"
                 />
               ))}
@@ -968,6 +855,7 @@ function NetworkPingCharts({ uuid }: { uuid: string }) {
 
 /* ── Server Detail Summary (progress bars below header) ── */
 function ServerDetailSummary({ server }: { server: ServerInfo }) {
+  const { t } = useLocale()
   const cpu = server.status.cpu
   const mem = getMemPercent(server)
   const disk = getDiskPercent(server)
@@ -983,21 +871,21 @@ function ServerDetailSummary({ server }: { server: ServerInfo }) {
       </section>
       <section className="flex w-24 flex-col justify-center gap-1 px-1.5 py-1">
         <section className="flex items-center justify-between">
-          <span className="text-[10px] text-muted-foreground">Mem</span>
+          <span className="text-[10px] text-muted-foreground">{t("ServerDetail", "Mem")}</span>
           <span className="font-medium text-[10px]">{mem.toFixed(2)}%</span>
         </section>
         <SummaryUsageBar value={mem} />
       </section>
       <section className="flex w-24 flex-col justify-center gap-1 px-1.5 py-1">
         <section className="flex items-center justify-between">
-          <span className="text-[10px] text-muted-foreground">Disk</span>
+          <span className="text-[10px] text-muted-foreground">{t("ServerDetail", "Disk")}</span>
           <span className="font-medium text-[10px]">{disk.toFixed(2)}%</span>
         </section>
         <SummaryUsageBar value={disk} />
       </section>
       <section className="flex min-w-[85px] flex-col justify-center px-1.5 py-1">
         <section className="flex items-center justify-between gap-4">
-          <span className="text-[10px] text-muted-foreground">Process</span>
+          <span className="text-[10px] text-muted-foreground">{t("ServerDetail", "Process")}</span>
           <span className="font-medium text-[10px]">{server.status.process}</span>
         </section>
       </section>
@@ -1013,11 +901,11 @@ function ServerDetailSummary({ server }: { server: ServerInfo }) {
       </section>
       <section className="flex min-w-[120px] flex-col justify-center gap-0.5 px-1.5 py-1">
         <section className="flex items-center justify-between gap-4">
-          <span className="text-[10px] text-muted-foreground">Upload</span>
+          <span className="text-[10px] text-muted-foreground">{t("ServerDetail", "Upload")}</span>
           <span className="font-medium text-[10px]">{(server.status.netOutSpeed / 1024 / 1024).toFixed(2)}M/s</span>
         </section>
         <section className="flex items-center justify-between gap-4">
-          <span className="text-[10px] text-muted-foreground">Download</span>
+          <span className="text-[10px] text-muted-foreground">{t("ServerDetail", "Download")}</span>
           <span className="font-medium text-[10px]">{(server.status.netInSpeed / 1024 / 1024).toFixed(2)}M/s</span>
         </section>
       </section>

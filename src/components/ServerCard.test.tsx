@@ -21,7 +21,7 @@ describe("server layout transition targets", () => {
     const latest = normalizeLatestStatuses({ "node-1": { online, time: "2026-10-26T00:00:00Z" } })
     const server = normalizeServer(node, latest["node-1"])
     const html = renderToStaticMarkup(<MemoryRouter><Component server={server} /></MemoryRouter>)
-    expect(html).toContain('class="server-card-link"')
+    expect(html).toContain('class="server-card-link km-node-card"')
     expect(html).toContain("view-transition-name:server-node-1")
     expect(html).toContain('href="/server/node-1"')
     expect(html).toContain("view-transition-name:server-node-1-identity")

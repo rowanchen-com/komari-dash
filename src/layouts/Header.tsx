@@ -44,14 +44,14 @@ export default function Header() {
   }, [navigate])
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="km-navbar mx-auto w-full max-w-5xl">
       <section className="flex items-center justify-between">
         <button
           type="button"
           onClick={handleLogoClick}
           className="flex cursor-pointer items-center font-medium text-base transition-opacity duration-300 hover:opacity-50"
         >
-          <img src="/favicon.ico" alt="" className="mr-1 size-6 object-contain" onError={(event) => { event.currentTarget.style.display = "none" }} />
+          <img src={`${import.meta.env.BASE_URL}favicon.ico`} alt="" className="mr-1 size-6 object-contain" onError={(event) => { event.currentTarget.style.display = "none" }} />
           {siteName}
           <span className="mx-2 hidden h-4 w-px bg-border md:block" />
           <p className="hidden font-medium text-sm opacity-40 md:block">{siteDesc}</p>

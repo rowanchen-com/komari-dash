@@ -1,4 +1,6 @@
-// Official Komari 1.6.0 / 1.6.1 RPC2 contracts used by this theme.
+// Komari 1.7.0 public RPC2 fields used by the theme.
+export type TrafficMode = "agent" | "monthly" | "fixed_days" | "manual"
+export type TrafficLimitType = "sum" | "max" | "min" | "up" | "down"
 
 export interface KomariNode {
   uuid: string
@@ -15,6 +17,8 @@ export interface KomariNode {
   mem_total: number
   swap_total: number
   disk_total: number
+  traffic_limit: number
+  traffic_limit_type: TrafficLimitType
   weight: number
   group: string
   tags: string
@@ -39,6 +43,10 @@ export interface KomariLatestStatus {
   net_out: number
   net_total_up: number
   net_total_down: number
+  traffic_cycle_mode?: TrafficMode
+  traffic_cycle_start?: string
+  traffic_cycle_end?: string
+  traffic_calibrated: boolean
   process: number
   connections: number
   connections_udp: number
@@ -64,7 +72,7 @@ export interface MetricSeries {
   metric_key: string
   entity_id: string
   tags?: MetricTags
-  points: MetricPoint[]
+  points: MetricPoint[] | null
 }
 
 export interface QueryMetricsResponse {
@@ -85,7 +93,10 @@ export interface PingMetricStat {
   task_id: string
   name?: string
   interval?: number
-  loss: number
+  loss?: number
+  loss_approximate?: boolean
+  total?: number
+  valid?: number
   min?: number
   max?: number
   latest?: number
@@ -102,15 +113,11 @@ export interface PingChartPoint {
   loss: number | null
 }
 
-export interface PingChartTask {
+export interface PingChartTask extends Pick<PingMetricStat, "loss" | "loss_approximate" | "min" | "max" | "latest" | "valid" | "total"> {
   id: string
   weight: number
   name: string
   interval: number
-  loss: number
-  min?: number
-  max?: number
-  latest?: number
 }
 
 export interface PingChartData {
@@ -129,6 +136,14 @@ export interface ServerInfo {
   hidden: boolean
   region: string
   public_remark?: string
+  traffic: {
+    mode?: TrafficMode
+    start?: string
+    end?: string
+    calibrated: boolean
+    limit: number
+    limitType: TrafficLimitType
+  }
   host: {
     os: string
     kernel: string

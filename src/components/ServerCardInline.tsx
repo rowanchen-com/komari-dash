@@ -1,8 +1,8 @@
-import { Link } from "react-router"
 import { memo } from "react"
 import ServerFlag from "@/components/ServerFlag"
 import ServerUsageBar from "@/components/ServerUsageBar"
-import { ServerCardField } from "@/components/ServerCardField"
+import { ServerCardField, ServerCardLink } from "@/components/ServerCardField"
+import { trafficDetails } from "@/lib/traffic"
 import { Card } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import type { ServerInfo } from "@/types/komari"
@@ -23,13 +23,9 @@ export default memo(function ServerCardInline({ server }: { server: ServerInfo }
   const up = server.status.netOutSpeed / 1024 / 1024
   const down = server.status.netInSpeed / 1024 / 1024
 
-  const saveSession = () => {
-    sessionStorage.setItem("fromMainPage", "true")
-  }
-
   if (!server.online) {
     return (
-      <Link className="server-card-link" to={`/server/${server.uuid}`} onClick={saveSession} style={{ viewTransitionName: `server-${server.uuid}` }}>
+      <ServerCardLink uuid={server.uuid}>
         <Card className="flex min-h-[61px] min-w-[900px] flex-row items-center justify-start gap-3 p-3 transition-all hover:shadow-sm hover:ring-stone-300 md:px-5 lg:flex-row dark:hover:ring-stone-700">
           <ServerCardField as="section" uuid={server.uuid} name="identity" className={cn("grid items-center gap-2 lg:w-40")} style={{ gridTemplateColumns: "auto auto 1fr" }}>
             <span className="h-2 w-2 shrink-0 self-center rounded-full bg-red-500" />
@@ -41,12 +37,13 @@ export default memo(function ServerCardInline({ server }: { server: ServerInfo }
             </div>
           </ServerCardField>
         </Card>
-      </Link>
+      </ServerCardLink>
     )
   }
 
+  const trafficTitle = trafficDetails(server, t).title
   return (
-    <Link className="server-card-link" to={`/server/${server.uuid}`} onClick={saveSession} style={{ viewTransitionName: `server-${server.uuid}` }}>
+    <ServerCardLink uuid={server.uuid}>
       <Card className="flex min-h-[61px] w-full min-w-[900px] cursor-pointer items-center justify-start gap-3 p-3 transition-all hover:shadow-sm hover:ring-stone-300 md:px-5 lg:flex-row dark:hover:ring-stone-700">
         <ServerCardField as="section" uuid={server.uuid} name="identity" className={cn("grid items-center gap-2 lg:w-36")} style={{ gridTemplateColumns: "auto auto 1fr" }}>
           <span className="h-2 w-2 shrink-0 self-center rounded-full bg-green-500" />
@@ -78,7 +75,7 @@ export default memo(function ServerCardInline({ server }: { server: ServerInfo }
             <ServerCardField uuid={server.uuid} name="uptime" className="flex w-20 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "Uptime")}</p>
               <div className="flex items-center font-semibold text-xs">
-                {(server.status.uptime / 86400).toFixed(0)} Days
+                {Math.floor(server.status.uptime / 86400)} {t("ServerDetail", "Days")}
               </div>
             </ServerCardField>
             <ServerCardField uuid={server.uuid} name="cpu" className="flex w-14 flex-col">
@@ -106,15 +103,15 @@ export default memo(function ServerCardInline({ server }: { server: ServerInfo }
             </ServerCardField>
             <ServerCardField uuid={server.uuid} name="total-upload" className="flex w-20 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "TotalUpload")}</p>
-              <div className="flex items-center font-semibold text-xs">{formatBytes(server.status.netOutTransfer)}</div>
+              <div title={trafficTitle} className="flex items-center font-semibold text-xs">{formatBytes(server.status.netOutTransfer)}</div>
             </ServerCardField>
             <ServerCardField uuid={server.uuid} name="total-download" className="flex w-20 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "TotalDownload")}</p>
-              <div className="flex items-center font-semibold text-xs">{formatBytes(server.status.netInTransfer)}</div>
+              <div title={trafficTitle} className="flex items-center font-semibold text-xs">{formatBytes(server.status.netInTransfer)}</div>
             </ServerCardField>
           </section>
         </div>
       </Card>
-    </Link>
+    </ServerCardLink>
   )
 })

@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { getRetryDelay, isAuthorizationError, parseRpcResponse, RpcError, rpcCall } from "./rpc2"
 
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers() })
 
 describe("official RPC failure handling", () => {
+  it("uses the same deployment prefix for RPC and same-origin credentials", async () => {
+    vi.stubEnv("BASE_URL", "/monitor/test/")
+    const mock = vi.fn().mockResolvedValue(Response.json({ jsonrpc: "2.0", result: {} }))
+    vi.stubGlobal("fetch", mock)
+    await rpcCall("common:getPublicInfo")
+    expect(mock).toHaveBeenCalledWith("/monitor/test/api/rpc2", expect.objectContaining({ credentials: "same-origin" }))
+  })
+
   it.each([-32040, -32041])("does not automatically retry authorization code %s", (code) => {
     let error: unknown
     try { parseRpcResponse({ jsonrpc: "2.0", error: { code, message: "Denied" } }) } catch (caught) { error = caught }

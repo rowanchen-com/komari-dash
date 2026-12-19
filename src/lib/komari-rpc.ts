@@ -4,7 +4,6 @@ import type {
   KomariLatestStatus,
   KomariNode,
   KomariPublicInfo,
-  MetricSeries,
   PingChartData,
   PingChartPoint,
   PingChartTask,
@@ -13,6 +12,8 @@ import type {
   PublicPingTask,
   QueryMetricsResponse,
   ServerInfo,
+  TrafficMode,
+  TrafficLimitType,
 } from "@/types/komari"
 
 const PING_LATENCY_METRIC = "ping.latency_ms"
@@ -35,8 +36,22 @@ function asBoolean(value: unknown): boolean {
   return value === true
 }
 
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
+function cycleMode(value: unknown): TrafficMode | undefined {
+  switch (value) {
+    case "agent": case "monthly": case "fixed_days": case "manual": return value
+  }
+}
+
+function limitType(value: unknown): TrafficLimitType {
+  const type = asString(value).toLowerCase()
+  switch (type) {
+    case "up": case "down": case "min": case "max": return type
+    default: return "sum"
+  }
+}
+
+function timestamp(value: unknown): string | undefined {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined
 }
 
 function normalizeNode(value: unknown, fallbackUuid: string): KomariNode | null {
@@ -59,6 +74,8 @@ function normalizeNode(value: unknown, fallbackUuid: string): KomariNode | null 
     mem_total: asNumber(value.mem_total),
     swap_total: asNumber(value.swap_total),
     disk_total: asNumber(value.disk_total),
+    traffic_limit: Math.max(0, asNumber(value.traffic_limit)),
+    traffic_limit_type: limitType(value.traffic_limit_type),
     weight: asNumber(value.weight),
     group: asString(value.group),
     tags: asString(value.tags),
@@ -95,8 +112,13 @@ function normalizeLatestStatus(value: unknown, fallbackUuid: string): KomariLate
     disk_total: asNumber(value.disk_total),
     net_in: asNumber(value.net_in),
     net_out: asNumber(value.net_out),
-    net_total_up: asNumber(value.net_total_up),
-    net_total_down: asNumber(value.net_total_down),
+    // These are the ledger's effective totals. Recent reports contain raw agent counters.
+    net_total_up: Math.max(0, asNumber(value.net_total_up)),
+    net_total_down: Math.max(0, asNumber(value.net_total_down)),
+    traffic_cycle_mode: cycleMode(value.traffic_cycle_mode),
+    traffic_cycle_start: timestamp(value.traffic_cycle_start),
+    traffic_cycle_end: timestamp(value.traffic_cycle_end),
+    traffic_calibrated: asBoolean(value.traffic_calibrated),
     process: asNumber(value.process),
     connections: asNumber(value.connections),
     connections_udp: asNumber(value.connections_udp),
@@ -130,6 +152,14 @@ export function normalizeServer(node: KomariNode, latest?: KomariLatestStatus): 
     hidden: node.hidden,
     region: node.region,
     public_remark: node.public_remark,
+    traffic: {
+      mode: latest?.traffic_cycle_mode,
+      start: latest?.traffic_cycle_start,
+      end: latest?.traffic_cycle_end,
+      calibrated: latest?.traffic_calibrated ?? false,
+      limit: node.traffic_limit,
+      limitType: node.traffic_limit_type,
+    },
     host: {
       os: node.os,
       kernel: node.kernel_version,
@@ -176,8 +206,8 @@ export async function fetchLatestStatuses(signal?: AbortSignal): Promise<Record<
 
 export interface NetworkSpeedSample {
   timestamp: number
-  up: number
-  down: number
+  up: number | null
+  down: number | null
   raw?: true
 }
 
@@ -210,7 +240,7 @@ export function buildNetworkMetricHistory(value: unknown, uuid: string): Network
       if (!isRecord(point) || typeof point.value !== "number" || !Number.isFinite(point.value) || point.value < 0) continue
       const timestamp = Date.parse(asString(point.time))
       if (!Number.isFinite(timestamp)) continue
-      const sample = points.get(timestamp) ?? { timestamp, up: 0, down: 0 }
+      const sample = points.get(timestamp) ?? { timestamp, up: null, down: null }
       if (key === NETWORK_OUT_METRIC) sample.up = point.value
       else sample.down = point.value
       points.set(timestamp, sample)
@@ -278,8 +308,8 @@ export async function fetchRecentNetworkData(
     if (!Number.isFinite(rpcTimestamp) || latest.timestamp > rpcTimestamp) {
       result[reading.uuid] = {
         ...result[reading.uuid],
-        net_out: latest.up,
-        net_in: latest.down,
+        net_out: latest.up ?? result[reading.uuid].net_out,
+        net_in: latest.down ?? result[reading.uuid].net_in,
       }
     }
     history[reading.uuid] = reading.samples
@@ -298,104 +328,117 @@ export async function fetchPublicInfo(signal?: AbortSignal): Promise<KomariPubli
   }
 }
 
-function pointTaskId(series: MetricSeries, point: MetricSeries["points"][number]): string {
-  return (isRecord(point.tags) ? asString(point.tags.task_id).trim() : "") ||
-    (isRecord(series.tags) ? asString(series.tags.task_id).trim() : "")
+function nonNegative(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
-export function buildPingChartData(
-  uuid: string,
-  tasksValue: unknown,
-  metricsValue: unknown,
-  statsValue: unknown,
-): PingChartData {
-  const tasks = Array.isArray(tasksValue) ? tasksValue : []
-  const metrics = isRecord(metricsValue) && Array.isArray(metricsValue.series)
-    ? metricsValue.series as MetricSeries[]
-    : []
-  const stats = isRecord(statsValue) && Array.isArray(statsValue.stats)
-    ? statsValue.stats as PingMetricStat[]
-    : []
-
-  const taskMap = new Map<string, PublicPingTask>()
-  for (const value of tasks) {
-    if (!isRecord(value)) continue
-    const id = asNumber(value.id)
-    if (id <= 0) continue
-    taskMap.set(String(id), {
-      id,
-      weight: asNumber(value.weight),
-      name: asString(value.name),
-      clients: asStringArray(value.clients),
-      default_on: asBoolean(value.default_on),
-      interval: asNumber(value.interval),
+function pingStats(uuid: string, response: unknown): Map<string, PingMetricStat> {
+  const stats = new Map<string, PingMetricStat>()
+  if (!isRecord(response) || !Array.isArray(response.stats)) return stats
+  for (const stat of response.stats) {
+    if (!isRecord(stat) || stat.entity_id !== uuid) continue
+    const id = asString(stat.task_id).trim()
+    if (!/^\d+$/.test(id)) continue
+    const loss = nonNegative(stat.loss)
+    const valid = nonNegative(stat.valid)
+    const total = nonNegative(stat.total)
+    stats.set(id, {
+      entity_id: uuid, task_id: id, name: asString(stat.name).trim() || undefined,
+      interval: nonNegative(stat.interval), valid, total,
+      loss: loss !== undefined && loss <= 100 && total !== 0 ? loss : undefined,
+      loss_approximate: stat.loss_approximate === true,
+      min: nonNegative(stat.min),
+      max: nonNegative(stat.max),
+      latest: nonNegative(stat.latest),
     })
   }
+  return stats
+}
 
-  const statsMap = new Map<string, PingMetricStat>()
-  for (const value of stats) {
-    if (!isRecord(value)) continue
-    const entityId = asString(value.entity_id)
-    const taskId = asString(value.task_id)
-    if (entityId !== uuid || !taskId) continue
-    statsMap.set(taskId, {
-      entity_id: entityId,
-      task_id: taskId,
-      name: asString(value.name) || undefined,
-      interval: asNumber(value.interval),
-      loss: asNumber(value.loss),
-      min: typeof value.min === "number" && Number.isFinite(value.min) ? value.min : undefined,
-      max: typeof value.max === "number" && Number.isFinite(value.max) ? value.max : undefined,
-      latest: typeof value.latest === "number" && Number.isFinite(value.latest) ? value.latest : undefined,
-    })
-  }
-
-  const pointsByTaskTime = new Map<string, PingChartPoint>()
-  const taskIds = new Set<string>()
-  for (const value of metrics) {
-    if (
-      !isRecord(value) ||
-      (value.metric_key !== PING_LATENCY_METRIC && value.metric_key !== PING_LOSS_METRIC) ||
-      value.entity_id !== uuid ||
-      !Array.isArray(value.points)
-    ) continue
-    const series = value as unknown as MetricSeries
+function pingPoints(uuid: string, response: unknown): PingChartPoint[] {
+  if (!isRecord(response) || !Array.isArray(response.series)) return []
+  const groups = new Map<string, Map<number, PingChartPoint>>()
+  for (const series of response.series) {
+    if (!isRecord(series) || series.entity_id !== uuid || !Array.isArray(series.points)) continue
+    const key = series.metric_key
+    if (key !== PING_LATENCY_METRIC && key !== PING_LOSS_METRIC) continue
+    const seriesId = isRecord(series.tags) ? asString(series.tags.task_id).trim() : ""
     for (const point of series.points) {
       if (!isRecord(point)) continue
-      const taskId = pointTaskId(series, point)
+      const taskId = (isRecord(point.tags) && asString(point.tags.task_id).trim()) || seriesId
       const time = asString(point.time)
-      const timestamp = Date.parse(time)
-      if (!taskId || !Number.isFinite(timestamp)) continue
-      taskIds.add(taskId)
-      const key = `${taskId}:${timestamp}`
-      const sample = pointsByTaskTime.get(key) ?? { taskId, time, value: null, loss: null }
-      const reading = typeof point.value === "number" && Number.isFinite(point.value) ? point.value : null
-      if (value.metric_key === PING_LOSS_METRIC) sample.loss = reading === null ? null : Math.max(0, Math.min(100, reading * 100))
-      else sample.value = reading !== null && reading >= 0 ? reading : null
-      pointsByTaskTime.set(key, sample)
+      const at = Date.parse(time)
+      if (!/^\d+$/.test(taskId) || !Number.isFinite(at)) continue
+      let group = groups.get(taskId)
+      if (!group) {
+        group = new Map()
+        groups.set(taskId, group)
+      }
+      const sample = group.get(at) ?? { taskId, time, value: null, loss: null }
+      const reading = nonNegative(point.value)
+      if (key === PING_LOSS_METRIC) {
+        if (reading !== undefined && reading <= 1) sample.loss = reading * 100
+      } else {
+        sample.value = reading ?? null
+        if (point.value === -1 && sample.loss === null) sample.loss = 100
+      }
+      group.set(at, sample)
     }
   }
 
-  const chartTasks: PingChartTask[] = Array.from(taskIds, (id) => {
-    const task = taskMap.get(id)
-    const stat = statsMap.get(id)
+  // Discard fill_empty range boundaries per series, not gaps or actual loss records.
+  const points: PingChartPoint[] = []
+  for (const group of groups.values()) {
+    const samples = [...group.entries()].sort(([a], [b]) => a - b)
+    const first = samples.findIndex(([, p]) => p.value !== null || p.loss !== null)
+    if (first < 0) continue
+    let last = samples.length - 1
+    while (last > first && samples[last][1].value === null && samples[last][1].loss === null) last--
+    for (let i = first; i <= last; i++) {
+      const sample = samples[i][1]
+      if (sample.loss === 100) sample.value = null
+      points.push(sample)
+    }
+  }
+  return points.sort((a, b) => Date.parse(a.time) - Date.parse(b.time) || Number(a.taskId) - Number(b.taskId))
+}
+
+type PingMetadata = Pick<PingChartTask, "name" | "weight" | "interval">
+
+function chartTasks(points: PingChartPoint[], metadata: Map<string, PingMetadata>, stats: Map<string, PingMetricStat>): PingChartTask[] {
+  const ids = new Set(points.map((point) => point.taskId))
+  return Array.from(ids, (id) => {
+    const task = metadata.get(id)
+    const stat = stats.get(id)
     return {
       id,
       weight: task?.weight ?? 0,
       name: task?.name || stat?.name || `Ping ${id}`,
       interval: task?.interval || stat?.interval || 0,
-      loss: stat?.loss ?? 0,
-      min: stat?.min,
-      max: stat?.max,
-      latest: stat?.latest,
+      loss: stat?.loss, loss_approximate: stat?.loss_approximate,
+      total: stat?.total, valid: stat?.valid,
+      min: stat?.min, max: stat?.max, latest: stat?.latest,
     }
-  }).sort((left, right) => left.weight - right.weight || Number(left.id) - Number(right.id))
+  }).sort((a, b) => a.weight - b.weight || Number(a.id) - Number(b.id))
+}
 
-  const points = [...pointsByTaskTime.values()].sort((left, right) => Date.parse(left.time) - Date.parse(right.time))
-  const firstValid = points.findIndex((point) => point.value !== null || point.loss !== null)
-  let lastValid = points.length - 1
-  while (lastValid >= 0 && points[lastValid].value === null && points[lastValid].loss === null) lastValid--
-  return { points: firstValid < 0 ? [] : points.slice(firstValid, lastValid + 1), tasks: chartTasks }
+function pingMetadata(tasksValue: unknown) {
+  const metadata = new Map<string, PingMetadata>()
+  if (Array.isArray(tasksValue)) {
+    for (const task of tasksValue) {
+      if (!isRecord(task) || !Number.isSafeInteger(task.id) || asNumber(task.id) <= 0) continue
+      metadata.set(String(task.id), {
+        name: asString(task.name).trim(), weight: asNumber(task.weight), interval: asNumber(task.interval),
+      })
+    }
+  }
+  return metadata
+}
+
+export function buildPingChartData(uuid: string, tasksValue: unknown, metricsValue: unknown, statsValue: unknown, recent?: unknown): PingChartData {
+  const history = pingPoints(uuid, metricsValue)
+  const points = recent ? mergePingPoints(history, pingPoints(uuid, recent), true) : history
+  return { points, tasks: chartTasks(points, pingMetadata(tasksValue), pingStats(uuid, statsValue)) }
 }
 
 export function mergePingPoints(base: readonly PingChartPoint[], overlay: readonly PingChartPoint[], replaceTail = false, cutoff = -Infinity): PingChartPoint[] {
@@ -425,7 +468,9 @@ async function fetchPingMetrics(uuid: string, hours: number, signal?: AbortSigna
     hours,
     max_points: 2000,
     aggregation: "avg",
-    fill_empty: false,
+    // Keep real -1 loss samples. Synthetic gaps inferred from bursty raw data
+    // can otherwise split every normal report once the cadence changes.
+    fill_empty: hours > RAW_METRIC_WINDOW_HOURS,
   }, { signal, timeout: 30000 })
   if (!isRecord(result) || !Array.isArray(result.series)) throw new Error("Invalid public:queryMetrics result")
   return result
@@ -433,13 +478,28 @@ async function fetchPingMetrics(uuid: string, hours: number, signal?: AbortSigna
 
 export async function fetchRecentPingChartPoints(uuid: string, hours: number, signal?: AbortSignal): Promise<PingChartPoint[]> {
   const metrics = await fetchPingMetrics(uuid, Math.min(hours, RAW_METRIC_WINDOW_HOURS), signal)
-  return buildPingChartData(uuid, [], metrics, null).points
+  return pingPoints(uuid, metrics)
 }
 
-export function fetchPingMetricStats(uuid: string, hours: number, signal?: AbortSignal): Promise<PingMetricStatsResponse> {
-  return rpcCall<Record<string, unknown>, PingMetricStatsResponse>("public:getPingMetricStats", {
+async function fetchPingMetricStats(uuid: string, hours: number, signal?: AbortSignal): Promise<PingMetricStatsResponse> {
+  const response = await rpcCall<Record<string, unknown>, PingMetricStatsResponse>("public:getPingMetricStats", {
     entity_id: uuid, hours, max_points: 2000,
   }, { signal, timeout: 30000 })
+  if (!isRecord(response) || !Array.isArray(response.stats)) throw new Error("Invalid public:getPingMetricStats result")
+  return response
+}
+
+export async function refreshPingChartData(uuid: string, current: PingChartData, hours: number, signal: AbortSignal): Promise<PingChartData> {
+  const [recent, response] = await Promise.all([
+    fetchRecentPingChartPoints(uuid, hours, signal),
+    fetchPingMetricStats(uuid, hours, signal),
+  ])
+  const metadata = new Map(current.tasks.map((task) => [task.id, task]))
+  if (recent.some((point) => !metadata.has(point.taskId))) {
+    return fetchPingChartData(uuid, hours, signal, true)
+  }
+  const points = mergePingPoints(current.points, recent, false, Date.now() - hours * 3_600_000)
+  return { points, tasks: chartTasks(points, metadata, pingStats(uuid, response)) }
 }
 
 export function fetchPingChartData(uuid: string, hours = 24, signal?: AbortSignal, force = false): Promise<PingChartData> {
@@ -455,11 +515,5 @@ async function loadPingChartData(uuid: string, hours: number, signal: AbortSigna
     hours > RAW_METRIC_WINDOW_HOURS ? fetchPingMetrics(uuid, RAW_METRIC_WINDOW_HOURS, signal) : Promise.resolve({ series: [] }),
   ])
 
-  const data = buildPingChartData(uuid, tasks, metrics, stats)
-  const raw = buildPingChartData(uuid, tasks, recent, stats)
-  const taskMap = new Map([...data.tasks, ...raw.tasks].map((task) => [task.id, task]))
-  return {
-    tasks: [...taskMap.values()].sort((a, b) => a.weight - b.weight || Number(a.id) - Number(b.id)),
-    points: mergePingPoints(data.points, raw.points, true),
-  }
+  return buildPingChartData(uuid, tasks, metrics, stats, recent)
 }

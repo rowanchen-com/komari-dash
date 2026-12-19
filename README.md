@@ -22,9 +22,13 @@ A modern server monitoring dashboard theme for [Komari](https://github.com/komar
 
 ## Compatibility
 
-Supported and verified with **Komari 1.6.0 and 1.6.1**. Compatibility with older versions is no longer maintained. Support for future Komari versions will be stated here after validation.
+Starting with [Komari 1.7.0](https://github.com/komari-monitor/komari/releases/tag/1.7.0), each theme release uses the version number of the Komari server it targets. This build was tested with the official 1.7.0 server.
+
+Moving from a 3.x theme? The lower version number is intentional. Upload the new `KomariDash.zip` manually if the theme manager does not offer the update.
 
 Data is read through `/api/rpc2`; the theme does not use legacy `/api/recent/*` or `/api/records/*` routes. The built-in admin and terminal interfaces remain owned by Komari.
+
+The overview sums online nodes only. Per-node totals include server-side cycle resets and calibration. Details show the configured cycle and quota when applicable. Ping charts distinguish missing latency (`--`) from a measured zero, preserve loss gaps during peak cut and mark approximate loss with `≈`.
 
 ## Installation
 
@@ -49,6 +53,10 @@ npm run zip
 This generates `KomariDash.zip` ready for upload.
 
 Run `npm test` for pre-release validation. This does not change the production build mode.
+
+### Subpath deployment
+
+The default ZIP targets `/`. To serve the theme at `/monitor/`, set `VITE_BASE_URL=/monitor/` in `.env.production.local` before running `npm run zip`. The same prefix is used for assets, client routes, the favicon, RPC and the admin link. Configure your proxy to forward that prefix to Komari, including API requests, deep links and redirects. The theme cannot change the built-in admin or terminal application's base path.
 
 ## Configuration
 
