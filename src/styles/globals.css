@@ -211,6 +211,37 @@
   view-transition-class: server-field;
 }
 
+.server-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 78px 78px;
+  gap: 6px;
+}
+
+.server-metrics p, .server-list-scroll [data-server-field] p {
+  overflow-wrap: anywhere;
+}
+
+@container (width >= 400px) {
+  .server-metrics:has([data-server-field="system"]) {
+    grid-template-columns: 76px repeat(3, minmax(0, 1fr)) 78px 78px;
+    gap: 8px;
+  }
+}
+
+@container (308px <= width < 326px) {
+  .server-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 76px 76px;
+    gap: 5px;
+  }
+  .server-metrics .text-xs { font-size: 11px; }
+}
+
+@container (width < 308px) {
+  .server-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .server-metrics > .server-card-field { grid-column: span 2; }
+  .server-metrics > [data-server-field="upload"],
+  .server-metrics > [data-server-field="download"] { grid-column: span 3; }
+}
+
 .server-list-height {
   transition: height 280ms ease;
 }

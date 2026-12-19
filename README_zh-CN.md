@@ -11,6 +11,7 @@
 - 基于 Komari RPC2 的实时服务器监控
 - 交互式世界地图，显示服务器位置
 - 详细的服务器页面，包含 CPU、内存、磁盘、网络、连接数、进程图表
+- 上下行网速自动切换 B/s、KB/s、MB/s、GB/s，支持鼠标悬停和触屏滑动查看历史采样
 - 网络延迟监控，支持 Ping 图表和 Peak Cut（EWMA 平滑）
 - 深色 / 浅色主题切换
 - 多语言支持（English、Bahasa Indonesia、简体中文、繁體中文、日本語）
@@ -71,9 +72,12 @@ npm run zip
 | 固定顶部服务器名 | 将服务器名称固定在卡片顶部 | `false` |
 | 显示分组数量 | 在分组标签旁显示服务器数量 | `false` |
 
+网速与累计流量按 1024 换算。网络图表保留原始字节速率，按真实采样时间绘制，取最近 15 分钟上下行峰值并预留 12% 的顶部空间。悬停或滑动时显示采样时间和双向速率，缺失的读数显示为 `--`，与实测零值区分。
+
 ## 致谢
 
 - 原始设计和代码来自 [hamster1963/nezha-dash](https://github.com/hamster1963/nezha-dash)
+- 网速单位和动态刻度参考 [qwer-xyz/komari-theme-zen](https://github.com/qwer-xyz/komari-theme-zen)
 - 使用 React、Vite、TailwindCSS、Recharts、d3-geo 构建
 
 ## 许可证

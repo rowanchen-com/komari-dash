@@ -1,44 +1,46 @@
 import { describe, expect, it } from "vitest"
-import { buildNetworkChartData, combineNetworkHistory, getNetworkAxisMax, mergeNetworkHistories } from "@/lib/network-chart"
+import { combineNetworkHistory, networkAxis, mergeNetworkHistories } from "@/lib/network-chart"
+import { formatSpeed, formatSpeedTick, formatTraffic } from "@/lib/traffic"
 
-describe("buildNetworkChartData", () => {
-  const MiB = 1024 ** 2
-  it("keeps chronological, unrounded M/s rates and upload/download direction", () => {
-    expect(buildNetworkChartData([
-      { timestamp: 2000, up: 200, down: 20 }, { timestamp: 3000, up: 300, down: 30 },
-    ])).toEqual([
-      { ts: "2000", upload: 200 / MiB, download: 20 / MiB },
-      { ts: "3000", upload: 300 / MiB, download: 30 / MiB },
-    ])
+const KB = 1024
+const MB = KB ** 2
+const GB = KB ** 3
+const TB = KB ** 4
+
+describe("adaptive network display", () => {
+  it.each([
+    [null, "--"], [NaN, "0 B/s"], [Infinity, "0 B/s"], [-1, "0 B/s"], [0, "0 B/s"],
+    [177, "177 B/s"], [326, "326 B/s"], [1023, "1023 B/s"], [KB, "1.00 KB/s"],
+    [6 * KB, "6.00 KB/s"], [99.99 * KB, "99.99 KB/s"], [100 * KB, "100.0 KB/s"],
+    [791440, "772.9 KB/s"], [1084399, "1.03 MB/s"], [MB, "1.00 MB/s"],
+    [100 * MB, "100.00 MB/s"], [GB, "1.00 GB/s"], [2.25 * GB, "2.25 GB/s"],
+  ] as const)("formats %s bytes/s as %s", (bytes, expected) => {
+    expect(formatSpeed(bytes)).toBe(expected)
   })
 
-  it("does not invent samples when the backend has no history", () => {
-    expect(buildNetworkChartData([])).toEqual([])
+  it.each([
+    [0, "0 GB"], [1, "<0.01 MB"], [MB, "1.00 MB"], [5 * MB, "5.00 MB"],
+    [6 * MB, "0.01 GB"], [GB, "1.00 GB"], [10 * GB, "10.0 GB"], [TB, "1.00 TB"],
+    [123 * TB, "123.0 TB"],
+  ] as const)("displays %s transferred bytes as %s", (bytes, expected) => {
+    expect(formatTraffic(bytes)).toBe(expected)
   })
 
-  it("plots sub-0.01 M/s traffic even when the header rounds to 0.00 M/s", () => {
-    const [point] = buildNetworkChartData([{ timestamp: 4000, up: 1024, down: 2048 }])
-    expect(point.upload?.toFixed(2)).toBe("0.00")
-    expect(point.upload).toBeGreaterThan(0)
-    expect(point.download).toBeGreaterThan(point.upload!)
+  it("scales low rates without rounding the raw samples or losing missing values", () => {
+    const samples = [{ timestamp: 1, up: 0.125, down: 326 }, { timestamp: 2, up: 177, down: null }]
+    const { top, ticks } = networkAxis(samples, 177, 0)
+    expect(top).toBeCloseTo(365.12)
+    expect(ticks.map(formatSpeedTick)).toEqual(["0", "183 B/s", "365 B/s"])
+    expect(samples[0].up).toBe(0.125)
+    expect(samples[1].down).toBeNull()
   })
 
-  it("does not draw missing upload samples as zeros or let them change the scale", () => {
-    const points = buildNetworkChartData([{ timestamp: 1, up: null, down: 2.5 * MiB }])
-    expect(points[0]).toEqual({ ts: "1", upload: null, download: 2.5 })
-    expect(getNetworkAxisMax(points)).toBe(3)
-  })
-
-  it("plots the recent one-minute samples instead of duplicating a delayed reading", () => {
-    expect(buildNetworkChartData([
-        { timestamp: 40000, up: 0, down: 0 },
-        { timestamp: 70000, up: MiB, down: 2 * MiB },
-        { timestamp: 100000, up: 0, down: 0 },
-      ])).toEqual([
-        { ts: "40000", upload: 0, download: 0 },
-        { ts: "70000", upload: 1, download: 2 },
-        { ts: "100000", upload: 0, download: 0 },
-      ])
+  it("uses current and historical peaks in either direction with 12% headroom", () => {
+    const samples = [{ timestamp: 1, up: 2 * GB, down: 3.01 * MB }]
+    expect(networkAxis(samples, 1, 1).top).toBeCloseTo(2 * GB * 1.12)
+    expect(networkAxis(samples, 1, 3 * GB).top).toBeCloseTo(3 * GB * 1.12)
+    expect(networkAxis([], MB, 0).ticks.map(formatSpeedTick)).toEqual(["0", "573 KB/s", "1.1 MB/s"])
+    expect(networkAxis([], 0, 0).top).toBeCloseTo(1.12)
   })
 
   it("accumulates distinct samples across polls for fifteen minutes", () => {
@@ -81,10 +83,9 @@ describe("buildNetworkChartData", () => {
     expect(combineNetworkHistory([fine], live, 80_000)).toEqual([live[0], fine, live[1]])
   })
 
-  it("keeps the original whole-M axis while containing upload and download peaks", () => {
-    expect(getNetworkAxisMax([{ ts: "0", upload: 0.03, download: 0.01 }])).toBe(1)
-    expect(getNetworkAxisMax([{ ts: "0", upload: 3.01, download: 0.01 }])).toBe(4)
-    expect(getNetworkAxisMax([{ ts: "0", upload: 0, download: 2.85 }])).toBe(3)
-    expect(getNetworkAxisMax([])).toBe(1)
+  it("scales back down after a spike leaves the visible window", () => {
+    const recent = [{ timestamp: 999_999, up: 326, down: 177 }]
+    const history = combineNetworkHistory([{ timestamp: 1, up: GB, down: 1 }], recent, 1_000_000)
+    expect(networkAxis(history, 326, 177).ticks.map(formatSpeedTick)).toEqual(["0", "183 B/s", "365 B/s"])
   })
 })

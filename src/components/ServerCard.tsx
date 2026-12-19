@@ -1,12 +1,12 @@
 import { memo } from "react"
 import ServerFlag from "@/components/ServerFlag"
 import ServerUsageBar from "@/components/ServerUsageBar"
-import { ServerCardField, ServerCardLink } from "@/components/ServerCardField"
-import { trafficDetails } from "@/lib/traffic"
+import { ServerCardField, ServerCardLink, ServerSpeedFields } from "@/components/ServerCardField"
+import { formatTraffic, trafficDetails } from "@/lib/traffic"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import type { ServerInfo } from "@/types/komari"
-import { cn, formatBytes, getMemPercent, getDiskPercent, getThemeSetting } from "@/lib/utils"
+import { cn, getMemPercent, getDiskPercent, getThemeSetting } from "@/lib/utils"
 import { GetFontLogoClass, GetOsName, IsWindows, MageMicrosoftWindows } from "@/lib/logo-class"
 import { useLocale } from "@/context/locale-context"
 import { usePublicInfo } from "@/hooks/usePublicInfo"
@@ -22,8 +22,6 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
   const cpu = server.status.cpu
   const mem = getMemPercent(server)
   const stg = getDiskPercent(server)
-  const up = server.status.netOutSpeed / 1024 / 1024
-  const down = server.status.netInSpeed / 1024 / 1024
 
   if (!server.online) {
     return (
@@ -34,13 +32,13 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
             showNetTransfer ? "min-h-[123px] lg:min-h-[91px]" : "min-h-[93px] lg:min-h-[61px]",
             {
               "flex-col": fixedTopServerName,
-              "lg:flex-row": !fixedTopServerName,
+              "min-[1100px]:flex-row": !fixedTopServerName,
             },
           )}
         >
           <ServerCardField as="section" uuid={server.uuid} name="identity"
             className={cn("grid items-center gap-2", {
-              "lg:w-40": !fixedTopServerName,
+              "min-[1100px]:w-40": !fixedTopServerName,
             })}
             style={{ gridTemplateColumns: "auto auto 1fr" }}
           >
@@ -68,13 +66,13 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
           showNetTransfer ? "min-h-[123px] lg:min-h-[91px]" : "min-h-[93px] lg:min-h-[61px]",
           {
             "flex-col": fixedTopServerName,
-            "lg:flex-row": !fixedTopServerName,
+            "min-[1100px]:flex-row": !fixedTopServerName,
           },
         )}
       >
         <ServerCardField as="section" uuid={server.uuid} name="identity"
-          className={cn("grid items-center gap-2", {
-            "lg:w-40": !fixedTopServerName,
+          className={cn("grid min-w-0 max-w-full items-center gap-2 [overflow-wrap:anywhere]", {
+            "min-[1100px]:w-40": !fixedTopServerName,
           })}
           style={{ gridTemplateColumns: "auto auto 1fr" }}
         >
@@ -88,12 +86,8 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
             </p>
           </div>
         </ServerCardField>
-        <div className="flex flex-col gap-2">
-          <section
-            className={cn("grid grid-cols-5 items-center gap-3", {
-              "lg:grid-cols-6 lg:gap-4": fixedTopServerName,
-            })}
-          >
+        <div className={cn("@container flex w-[330px] max-w-full shrink-0 flex-col gap-2", fixedTopServerName && "lg:w-full")}>
+          <section className="server-metrics grid items-center">
             {fixedTopServerName && (
               <ServerCardField uuid={server.uuid} name="system" className="col-span-1 hidden items-center gap-2 lg:flex lg:flex-row">
                 <div className="font-semibold text-xs">
@@ -111,39 +105,32 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
                 </div>
               </ServerCardField>
             )}
-            <ServerCardField uuid={server.uuid} name="cpu" className="flex w-14 flex-col">
+            <ServerCardField uuid={server.uuid} name="cpu" className="flex min-w-0 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "CPU")}</p>
               <div className="flex items-center font-semibold text-xs">{cpu.toFixed(2)}%</div>
               <ServerUsageBar value={cpu} />
             </ServerCardField>
-            <ServerCardField uuid={server.uuid} name="memory" className="flex w-14 flex-col">
+            <ServerCardField uuid={server.uuid} name="memory" className="flex min-w-0 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "Mem")}</p>
               <div className="flex items-center font-semibold text-xs">{mem.toFixed(2)}%</div>
               <ServerUsageBar value={mem} />
             </ServerCardField>
-            <ServerCardField uuid={server.uuid} name="disk" className="flex w-14 flex-col">
+            <ServerCardField uuid={server.uuid} name="disk" className="flex min-w-0 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "STG")}</p>
               <div className="flex items-center font-semibold text-xs">{stg.toFixed(2)}%</div>
               <ServerUsageBar value={stg} />
             </ServerCardField>
-            <ServerCardField uuid={server.uuid} name="upload" className="flex w-14 flex-col">
-              <p className="text-muted-foreground text-xs">{t("ServerCard", "Upload")}</p>
-              <div className="min-w-0 font-semibold text-[11px] leading-tight">{up >= 1024 ? `${(up / 1024).toFixed(2)}G/s` : `${up.toFixed(2)}M/s`}</div>
-            </ServerCardField>
-            <ServerCardField uuid={server.uuid} name="download" className="flex w-14 flex-col">
-              <p className="text-muted-foreground text-xs">{t("ServerCard", "Download")}</p>
-              <div className="min-w-0 font-semibold text-[11px] leading-tight">{down >= 1024 ? `${(down / 1024).toFixed(2)}G/s` : `${down.toFixed(2)}M/s`}</div>
-            </ServerCardField>
+            <ServerSpeedFields server={server} />
           </section>
           {showNetTransfer && (
-            <section title={trafficTitle} className="flex items-center justify-between gap-1">
+            <section title={trafficTitle} className="flex flex-wrap items-center justify-between gap-1">
               <Badge variant="secondary" className="server-card-field flex-1 items-center justify-center text-nowrap rounded-[8px] border-muted-50 text-[11px] shadow-md shadow-neutral-200/30 dark:shadow-none"
                 style={{ viewTransitionName: `server-${server.uuid}-transfer-upload` }}>
-                {t("ServerCard", "Upload")}:{formatBytes(server.status.netOutTransfer)}
+                {t("ServerCard", "Upload")}:{formatTraffic(server.status.netOutTransfer)}
               </Badge>
               <Badge variant="outline" className="server-card-field flex-1 items-center justify-center text-nowrap rounded-[8px] text-[11px] shadow-md shadow-neutral-200/30 dark:shadow-none"
                 style={{ viewTransitionName: `server-${server.uuid}-transfer-download` }}>
-                {t("ServerCard", "Download")}:{formatBytes(server.status.netInTransfer)}
+                {t("ServerCard", "Download")}:{formatTraffic(server.status.netInTransfer)}
               </Badge>
             </section>
           )}

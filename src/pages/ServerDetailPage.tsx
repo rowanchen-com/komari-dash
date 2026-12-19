@@ -1,6 +1,6 @@
 import { useParams, useLocation, useNavigate } from "react-router"
 import { useServerData, type ServerDataWithTimestamp } from "@/context/server-data-context"
-import { useEffect, useRef, useState, useCallback, useMemo, Component, type ReactNode } from "react"
+import { useEffect, useRef, useState, useCallback, useMemo, Component, type ReactNode, type PointerEvent } from "react"
 import countries from "i18n-iso-countries"
 import enLocale from "i18n-iso-countries/langs/en.json"
 import ServerFlag from "@/components/ServerFlag"
@@ -14,16 +14,16 @@ import { Label } from "@/components/ui/label"
 import { SwitchUI } from "@/components/ui/switch-ui"
 import { Progress } from "@/components/ui/progress"
 import { cn, formatBytes, formatUptime, formatRelativeTime, formatDateTime, getMemPercent, getDiskPercent, getSwapPercent, isEmojiFlag, getCountryCode } from "@/lib/utils"
-import { buildNetworkChartData, combineNetworkHistory, getNetworkAxisMax } from "@/lib/network-chart"
+import { combineNetworkHistory, networkAxis } from "@/lib/network-chart"
 import { getPingChartTicks, groupPingPoints, pingDataKey, pingSummary, smoothPingChartData } from "@/lib/ping-chart"
 import { usePingChart } from "@/hooks/usePingChart"
 import { getServerHistory } from "@/lib/server-history"
-import { trafficDetails } from "@/lib/traffic"
+import { formatSpeed, formatSpeedTick, formatTraffic, trafficDetails } from "@/lib/traffic"
 import { useLocale } from "@/context/locale-context"
 import type { PingChartData, ServerInfo } from "@/types/komari"
 import { clearHistoryCaches, fetchNetworkMetricHistory, type NetworkSpeedSample } from "@/lib/komari-rpc"
 import { getRetryDelay, isAuthorizationError } from "@/lib/rpc2"
-import { Area, AreaChart, CartesianGrid, Line, LineChart, LineDrawShape, ComposedChart, XAxis, YAxis, type LineDrawShapeProps } from "recharts"
+import { Area, AreaChart, CartesianGrid, Line, LineChart, LineDrawShape, ComposedChart, XAxis, YAxis, ReferenceLine, ReferenceDot, usePlotArea, useXAxisInverseDataSnapScale, type LineDrawShapeProps } from "recharts"
 
 countries.registerLocale(enLocale)
 const isPageVisible = () => document.visibilityState !== "hidden"
@@ -141,8 +141,8 @@ export default function ServerDetailPage() {
         <InfoCard label={t("ServerDetail", "Load")}>
           <div className="text-xs">{server.status.load1.toFixed(2)} / {server.status.load5.toFixed(2)} / {server.status.load15.toFixed(2)}</div>
         </InfoCard>
-        <InfoCard label={t("ServerDetail", "Upload")}><div className="text-xs">{formatBytes(server.status.netOutTransfer)}</div></InfoCard>
-        <InfoCard label={t("ServerDetail", "Download")}><div className="text-xs">{formatBytes(server.status.netInTransfer)}</div></InfoCard>
+        <InfoCard label={t("ServerDetail", "Upload")}><div className="text-xs">{formatTraffic(server.status.netOutTransfer)}</div></InfoCard>
+        <InfoCard label={t("ServerDetail", "Download")}><div className="text-xs">{formatTraffic(server.status.netInTransfer)}</div></InfoCard>
         {server.traffic.mode && server.traffic.mode !== "agent" && (
           <InfoCard label={t("Traffic", "cycle")}>
             <div className="text-xs">{traffic.source}</div>
@@ -369,6 +369,25 @@ function DiskChart({ uuid, history, server }: { uuid: string; history: ServerDat
 }
 
 /* ── Network Chart ── */
+function NetworkScrubber({ select }: { select: (time?: number) => void }) {
+  const area = usePlotArea()
+  const nearestTime = useXAxisInverseDataSnapScale()
+  if (!area || !nearestTime) return null
+  const track = (event: PointerEvent<SVGRectElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const time = nearestTime(area.x + (event.clientX - rect.left) * area.width / rect.width)
+    if (typeof time === "number") select(time)
+  }
+  return (
+    <rect
+      {...area} fill="transparent" className="cursor-crosshair"
+      onPointerDown={track} onPointerMove={track}
+      onPointerUp={(event) => { if (event.pointerType !== "mouse") select() }}
+      onPointerCancel={() => select()} onPointerLeave={() => select()}
+    />
+  )
+}
+
 function NetworkRealtimeChart({ server, recent }: { server: ServerInfo; recent: NetworkSpeedSample[] }) {
   const { t } = useLocale()
   const { watchNetwork } = useServerData()
@@ -408,40 +427,67 @@ function NetworkRealtimeChart({ server, recent }: { server: ServerInfo; recent: 
     }
   }, [server.uuid, watchNetwork])
   const samples = useMemo(() => combineNetworkHistory(metricHistory, recent, Date.now()), [metricHistory, recent])
-  const chartData = useMemo(() => buildNetworkChartData(samples), [samples])
-
-  const axisMax = getNetworkAxisMax(chartData)
-  const chartConfig = { upload: { label: "Upload" }, download: { label: "Download" } } satisfies ChartConfig
+  const [hoveredAt, setHoveredAt] = useState<number>()
+  const hovered = hoveredAt === undefined ? undefined : samples.find((sample) => sample.timestamp === hoveredAt)
+  const { netOutSpeed, netInSpeed } = server.status
+  const reading = hovered ?? { up: netOutSpeed, down: netInSpeed }
+  const { top, ticks } = networkAxis(samples, netOutSpeed, netInSpeed)
+  const first = samples[0]?.timestamp
+  const last = samples[samples.length - 1]?.timestamp
+  const chartConfig = {
+    up: { label: t("ServerDetail", "Upload"), color: "hsl(var(--chart-1))" },
+    down: { label: t("ServerDetail", "Download"), color: "hsl(var(--chart-4))" },
+  } satisfies ChartConfig
 
   return (
-    <Card>
-      <CardContent className="px-6 py-3">
+    <Card className="km-network-chart @container min-w-0">
+      <CardContent className="px-3 py-3 @[304px]:px-6">
         <section className="flex flex-col gap-1">
-          <div className="flex items-center">
-            <section className="flex items-center gap-4">
-              <div className="flex w-20 flex-col">
-                <p className="text-muted-foreground text-xs">{t("ServerDetail", "Upload")}</p>
+          <div className="flex items-center gap-2">
+            {(["up", "down"] as const).map((key) => (
+              <div key={key} className="flex min-w-0 basis-[94px] flex-col">
+                <p className="text-muted-foreground text-xs">{chartConfig[key].label}</p>
                 <div className="flex items-center gap-1">
-                  <span className="relative inline-flex size-1.5 rounded-full bg-[hsl(var(--chart-1))]" />
-                  <p className="font-medium text-xs">{(server.status.netOutSpeed / 1024 / 1024).toFixed(2)} M/s</p>
+                  <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: chartConfig[key].color }} />
+                  <p className="whitespace-nowrap font-medium text-xs tabular-nums">
+                    {formatSpeed(reading[key])}
+                  </p>
                 </div>
               </div>
-              <div className="flex w-20 flex-col">
-                <p className="text-muted-foreground text-xs">{t("ServerDetail", "Download")}</p>
-                <div className="flex items-center gap-1">
-                  <span className="relative inline-flex size-1.5 rounded-full bg-[hsl(var(--chart-4))]" />
-                  <p className="font-medium text-xs">{(server.status.netInSpeed / 1024 / 1024).toFixed(2)} M/s</p>
-                </div>
-              </div>
-            </section>
+            ))}
+            <span className="ml-auto shrink-0 text-right text-[10px] text-muted-foreground tabular-nums">
+              {hovered && formatDateTime(new Date(hovered.timestamp)).split(" ")[1]}
+            </span>
           </div>
-          <ChartContainer config={chartConfig} className="aspect-auto h-[130px] w-full">
-            <LineChart accessibilityLayer data={chartData} margin={{ top: 12, left: 12, right: 12 }}>
+          <ChartContainer config={chartConfig} className="aspect-auto h-[130px] w-full" style={{ touchAction: "pan-y" }}>
+            <LineChart accessibilityLayer data={samples} margin={{ top: 12, right: 10 }}>
               <CartesianGrid vertical={false} />
-              <XAxis dataKey="ts" tickLine={false} axisLine={false} tickMargin={8} minTickGap={200} interval="preserveStartEnd" tickFormatter={(v) => formatRelativeTime(Number(v), Number(chartData[chartData.length - 1]?.ts))} />
-              <YAxis tickLine={false} axisLine={false} mirror tickMargin={-15} type="number" ticks={[0, axisMax]} domain={[0, axisMax]} tickFormatter={(v) => `${Number(v).toFixed(0)}M/s`} />
-              <Line isAnimationActive={false} dataKey="upload" type="linear" stroke="hsl(var(--chart-1))" strokeWidth={1} dot={false} />
-              <Line isAnimationActive={false} dataKey="download" type="linear" stroke="hsl(var(--chart-4))" strokeWidth={1} dot={false} />
+              <XAxis
+                dataKey="timestamp" type="number" scale="time" domain={["dataMin", "dataMax"]}
+                ticks={samples.length > 1 ? [first, last] : samples.length ? [last] : []}
+                tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd"
+                tickFormatter={(value) => formatRelativeTime(value, last)}
+              />
+              <YAxis
+                tickLine={false} axisLine={false} tickMargin={6} width={68}
+                tick={({ x, y, payload }) => (
+                  <text className="km-speed-tick" x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={10} fill="hsl(var(--muted-foreground))">
+                    {formatSpeedTick(payload.value)}
+                  </text>
+                )}
+                type="number" ticks={ticks} interval={0} domain={[0, top]}
+              />
+              {(["up", "down"] as const).map((key) => (
+                <Line
+                  key={key} isAnimationActive={false} dataKey={key} type="linear" stroke={chartConfig[key].color}
+                  pointerEvents="none" strokeWidth={1} dot={samples.length === 1 ? { r: 2 } : false} activeDot={false}
+                />
+              ))}
+              {hovered && <ReferenceLine x={hovered.timestamp} stroke="hsl(var(--muted-foreground))" strokeDasharray="3 3" pointerEvents="none" />}
+              {hovered && (["up", "down"] as const).map((key) => hovered[key] !== null && (
+                <ReferenceDot key={key} x={hovered.timestamp} y={hovered[key]} r={3} fill={chartConfig[key].color} stroke="none" pointerEvents="none" />
+              ))}
+              <NetworkScrubber select={setHoveredAt} />
             </LineChart>
           </ChartContainer>
         </section>
@@ -902,11 +948,11 @@ function ServerDetailSummary({ server }: { server: ServerInfo }) {
       <section className="flex min-w-[120px] flex-col justify-center gap-0.5 px-1.5 py-1">
         <section className="flex items-center justify-between gap-4">
           <span className="text-[10px] text-muted-foreground">{t("ServerDetail", "Upload")}</span>
-          <span className="font-medium text-[10px]">{(server.status.netOutSpeed / 1024 / 1024).toFixed(2)}M/s</span>
+          <span className="whitespace-nowrap font-medium text-[10px] tabular-nums">{formatSpeed(server.status.netOutSpeed)}</span>
         </section>
         <section className="flex items-center justify-between gap-4">
           <span className="text-[10px] text-muted-foreground">{t("ServerDetail", "Download")}</span>
-          <span className="font-medium text-[10px]">{(server.status.netInSpeed / 1024 / 1024).toFixed(2)}M/s</span>
+          <span className="whitespace-nowrap font-medium text-[10px] tabular-nums">{formatSpeed(server.status.netInSpeed)}</span>
         </section>
       </section>
     </div>

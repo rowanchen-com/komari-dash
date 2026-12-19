@@ -2,7 +2,8 @@ import { ArrowDownCircleIcon, ArrowUpCircleIcon } from "@heroicons/react/20/soli
 import { useServerData } from "@/context/server-data-context"
 import { Card, CardContent } from "@/components/ui/card"
 import { Loader } from "@/components/Loader"
-import { cn, formatBytes, getThemeSetting } from "@/lib/utils"
+import { cn, getThemeSetting } from "@/lib/utils"
+import { formatSpeed, formatTraffic } from "@/lib/traffic"
 import { useLocale } from "@/context/locale-context"
 import { useState } from "react"
 import { usePublicInfo } from "@/hooks/usePublicInfo"
@@ -131,20 +132,20 @@ export default function ServerOverviewClient() {
               <>
                 <section className="flex flex-row flex-wrap items-start gap-1 pr-0">
                   <p className="text-nowrap font-medium text-[12px] text-blue-800 dark:text-blue-400">
-                    ↑{formatBytes(data.totalOutBandwidth)}
+                    ↑{formatTraffic(data.totalOutBandwidth)}
                   </p>
                   <p className="text-nowrap font-medium text-[12px] text-purple-800 dark:text-purple-400">
-                    ↓{formatBytes(data.totalInBandwidth)}
+                    ↓{formatTraffic(data.totalInBandwidth)}
                   </p>
                 </section>
                 <section className="-mr-1 flex flex-row flex-wrap items-start gap-1 sm:items-center">
                   <p className="flex items-center text-nowrap font-semibold text-[11px]">
                     <ArrowUpCircleIcon className="mr-0.5 size-3 sm:mb-px" />
-                    {formatBytes(data.totalOutSpeed)}/s
+                    {formatSpeed(data.totalOutSpeed)}
                   </p>
                   <p className="flex items-center text-nowrap font-semibold text-[11px]">
                     <ArrowDownCircleIcon className="mr-0.5 size-3" />
-                    {formatBytes(data.totalInSpeed)}/s
+                    {formatSpeed(data.totalInSpeed)}
                   </p>
                 </section>
               </>
@@ -156,7 +157,7 @@ export default function ServerOverviewClient() {
           </section>
           {!disableCartoon && (
             <img
-              className="absolute top-[-85px] right-3 z-50 w-20 scale-90 transition-all group-hover:opacity-50 md:scale-100"
+              className="absolute top-[-85px] right-3 z-50 w-20 scale-90 transition-all group-hover:opacity-50 max-[430px]:-top-14 max-[430px]:right-1 max-[430px]:w-12 md:scale-100"
               alt="cartoon"
               src={blogMan}
             />

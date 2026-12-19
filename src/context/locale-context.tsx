@@ -107,7 +107,7 @@ export const messages: Record<string, Record<string, Record<string, string>>> = 
     },
     ServerList: { connecting: "Menghubungkan", error: "Periksa koneksi server", defaultTag: "Semua" },
     ServerCard: {
-      CPU: "CPU", Mem: "Memori", STG: "Penyimpanan", Upload: "Unggah", Download: "Unduh",
+      CPU: "CPU", Mem: "Memori", STG: "Disk", Upload: "Unggah", Download: "Unduh",
       System: "Sistem", Uptime: "Waktu aktif", TotalUpload: "Total unggahan", TotalDownload: "Total unduhan",
     },
     ServerDetail: {

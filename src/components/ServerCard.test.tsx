@@ -11,6 +11,19 @@ vi.mock("@/context/locale-context", () => ({ useLocale: () => ({ t: (_section: s
 afterEach(() => { settings.showNetTransfer = false; settings.fixedTopServerName = false })
 
 describe("server layout transition targets", () => {
+  it("keeps both card layouts consistent for mixed speeds and calibrated totals", () => {
+    settings.showNetTransfer = true
+    const [node] = normalizeNodes({ a: { name: "Edge" } })
+    const status = normalizeLatestStatuses({ a: {
+      online: true, net_out: 177, net_in: 1084399, net_total_up: 1024 ** 2, net_total_down: 2 * 1024 ** 4,
+    } })
+    const server = normalizeServer(node, status.a)
+    for (const Component of [ServerCard, ServerCardInline]) {
+      const html = renderToStaticMarkup(<MemoryRouter><Component server={server} /></MemoryRouter>)
+      for (const text of ["177 B/s", "1.03 MB/s", "1.00 MB", "2.00 TB"]) expect(html).toContain(text)
+    }
+  })
+
   it.each([
     { mode: "grid", online: true, Component: ServerCard },
     { mode: "grid", online: false, Component: ServerCard },

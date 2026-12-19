@@ -37,21 +37,8 @@ export function combineNetworkHistory(
   ).server ?? []
 }
 
-export interface NetworkChartPoint {
-  ts: string
-  upload: number | null
-  download: number | null
-}
-
-export function getNetworkAxisMax(points: readonly NetworkChartPoint[]): number {
-  const peak = points.reduce((max, point) => Math.max(max, point.upload ?? 0, point.download ?? 0), 0)
-  return Math.max(1, Math.ceil(peak))
-}
-
-export function buildNetworkChartData(samples: readonly NetworkSpeedSample[]): NetworkChartPoint[] {
-  return samples.map((sample) => ({
-    ts: sample.timestamp.toString(),
-    upload: sample.up === null ? null : sample.up / 1024 / 1024,
-    download: sample.down === null ? null : sample.down / 1024 / 1024,
-  }))
+export function networkAxis(samples: readonly NetworkSpeedSample[], upload: number, download: number) {
+  const peak = samples.reduce((max, sample) => Math.max(max, sample.up ?? 0, sample.down ?? 0), Math.max(1, upload, download))
+  const top = peak * 1.12
+  return { top, ticks: [0, top / 2, top] }
 }

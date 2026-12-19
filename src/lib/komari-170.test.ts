@@ -32,7 +32,7 @@ describe("Komari 1.7.0 traffic ledger", () => {
     })
     const details = trafficDetails(overview.servers[0], translate)
     expect(details.source).toBe("monthly · calibrated")
-    expect(details.quota).toBe("550 MiB / 1 GiB (53.71%)")
+    expect(details.quota).toBe("0.54 GB / 1.00 GB (53.71%)")
     expect(details.period).toContain("→")
   })
 

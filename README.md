@@ -11,6 +11,7 @@ A modern server monitoring dashboard theme for [Komari](https://github.com/komar
 - Real-time server monitoring with Komari RPC2
 - Interactive world map with server locations
 - Detailed server pages with CPU, Memory, Disk, Network, Connection, and Process charts
+- Adaptive upload/download rates (B/s, KB/s, MB/s, GB/s) and a time-scaled chart with pointer and touch inspection
 - Network latency monitoring with ping charts and Peak Cut (EWMA smoothing)
 - Dark / Light theme switching
 - Multi-language support (English, Bahasa Indonesia, 简体中文, 繁體中文, 日本語)
@@ -71,9 +72,12 @@ Theme settings can be configured in the Komari dashboard:
 | Fixed Top Server Name | Pin server name to top of card | `false` |
 | Show Tag Count | Show server count next to group tags | `false` |
 
+Network rates and traffic totals use 1024-based units. The network chart keeps the original bytes per second, includes peaks from both directions over the last 15 minutes and reserves 12% above the peak. Hover or drag across the plot to see a sample's time and rates. Missing readings are shown as `--`, not measured zeroes.
+
 ## Credits
 
 - Original design and code by [hamster1963/nezha-dash](https://github.com/hamster1963/nezha-dash)
+- Adaptive network units and chart scaling inspired by [qwer-xyz/komari-theme-zen](https://github.com/qwer-xyz/komari-theme-zen)
 - Built with React, Vite, TailwindCSS, Recharts, d3-geo
 
 ## License
