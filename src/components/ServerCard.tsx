@@ -37,7 +37,7 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
           )}
         >
           <ServerCardField as="section" uuid={server.uuid} name="identity"
-            className={cn("grid items-center gap-2", {
+            className={cn("grid min-w-0 max-w-full items-center gap-2 [overflow-wrap:anywhere]", {
               "min-[1100px]:w-40": !fixedTopServerName,
             })}
             style={{ gridTemplateColumns: "auto auto 1fr" }}
@@ -66,7 +66,7 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
           showNetTransfer ? "min-h-[123px] lg:min-h-[91px]" : "min-h-[93px] lg:min-h-[61px]",
           {
             "flex-col": fixedTopServerName,
-            "min-[1100px]:flex-row": !fixedTopServerName,
+            "min-[1100px]:flex-row min-[1100px]:pr-2!": !fixedTopServerName,
           },
         )}
       >
@@ -86,7 +86,7 @@ export default memo(function ServerCard({ server }: { server: ServerInfo }) {
             </p>
           </div>
         </ServerCardField>
-        <div className={cn("@container flex w-[330px] max-w-full shrink-0 flex-col gap-2", fixedTopServerName && "lg:w-full")}>
+        <div className={cn("@container flex w-[330px] max-w-full shrink-0 flex-col gap-2", fixedTopServerName ? "lg:w-full" : "min-[1100px]:ml-auto min-[1100px]:w-[317px]")}>
           <section className="server-metrics grid items-center">
             {fixedTopServerName && (
               <ServerCardField uuid={server.uuid} name="system" className="col-span-1 hidden items-center gap-2 lg:flex lg:flex-row">

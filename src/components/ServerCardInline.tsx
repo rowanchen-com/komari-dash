@@ -43,7 +43,7 @@ export default memo(function ServerCardInline({ server }: { server: ServerInfo }
   return (
     <ServerCardLink uuid={server.uuid}>
       <Card className="flex min-h-[61px] w-full min-w-[968px] cursor-pointer items-center justify-start gap-3 p-3 transition-all hover:shadow-sm hover:ring-stone-300 md:px-5 lg:flex-row dark:hover:ring-stone-700">
-        <ServerCardField as="section" uuid={server.uuid} name="identity" className={cn("grid items-center gap-2 lg:w-36")} style={{ gridTemplateColumns: "auto auto 1fr" }}>
+        <ServerCardField as="section" uuid={server.uuid} name="identity" className="grid w-36 shrink-0 items-center gap-2" style={{ gridTemplateColumns: "auto auto 1fr" }}>
           <span className="h-2 w-2 shrink-0 self-center rounded-full bg-green-500" />
           <div className={cn("flex items-center justify-center", showFlag ? "min-w-[17px]" : "min-w-0")}>
             {showFlag && <ServerFlag region={server.region} />}
@@ -53,8 +53,8 @@ export default memo(function ServerCardInline({ server }: { server: ServerInfo }
           </div>
         </ServerCardField>
         <Separator orientation="vertical" className="server-card-field mx-0 ml-2 h-8" style={{ viewTransitionName: `server-${server.uuid}-separator` }} />
-        <div className="flex flex-1 flex-col gap-2">
-          <section className="grid flex-1 grid-cols-[76px_80px_repeat(3,minmax(50px,1fr))_repeat(2,80px)_repeat(2,84px)] items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <section className="grid grid-cols-9 items-center gap-3">
             <ServerCardField uuid={server.uuid} name="system" className="flex flex-row items-center gap-2 whitespace-nowrap">
               <div className="font-semibold text-xs">
                 {IsWindows(server.host.os) ? (
@@ -76,17 +76,17 @@ export default memo(function ServerCardInline({ server }: { server: ServerInfo }
                 {Math.floor(server.status.uptime / 86400)} {t("ServerDetail", "Days")}
               </div>
             </ServerCardField>
-            <ServerCardField uuid={server.uuid} name="cpu" className="flex min-w-0 flex-col">
+            <ServerCardField uuid={server.uuid} name="cpu" className="flex w-14 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "CPU")}</p>
               <div className="flex items-center font-semibold text-xs">{cpu.toFixed(2)}%</div>
               <ServerUsageBar value={cpu} />
             </ServerCardField>
-            <ServerCardField uuid={server.uuid} name="memory" className="flex min-w-0 flex-col">
+            <ServerCardField uuid={server.uuid} name="memory" className="flex w-14 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "Mem")}</p>
               <div className="flex items-center font-semibold text-xs">{mem.toFixed(2)}%</div>
               <ServerUsageBar value={mem} />
             </ServerCardField>
-            <ServerCardField uuid={server.uuid} name="disk" className="flex min-w-0 flex-col">
+            <ServerCardField uuid={server.uuid} name="disk" className="flex w-14 flex-col">
               <p className="text-muted-foreground text-xs">{t("ServerCard", "STG")}</p>
               <div className="flex items-center font-semibold text-xs">{stg.toFixed(2)}%</div>
               <ServerUsageBar value={stg} />

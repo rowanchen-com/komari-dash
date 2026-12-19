@@ -26,11 +26,11 @@ export function ServerSpeedFields({ server }: { server: ServerInfo }) {
     <>
       {(["upload", "download"] as const).map((name) => {
         const upload = name === "upload"
-        const speed = upload ? server.status.netOutSpeed : server.status.netInSpeed
+        const speed = formatSpeed(upload ? server.status.netOutSpeed : server.status.netInSpeed)
         return (
           <ServerCardField key={name} uuid={server.uuid} name={name} className="flex min-w-0 flex-col">
             <p className="text-muted-foreground text-xs">{t("ServerCard", upload ? "Upload" : "Download")}</p>
-            <div className="whitespace-nowrap font-semibold text-[11px] leading-tight tabular-nums">{formatSpeed(speed)}</div>
+            <div className="whitespace-nowrap font-semibold text-[11px] leading-tight tabular-nums" data-long-rate={speed.length > 10 || undefined}>{speed}</div>
           </ServerCardField>
         )
       })}
