@@ -1,4 +1,4 @@
-// Komari 1.7.0 public RPC2 fields used by the theme.
+// Komari 1.7.1 public RPC2 fields used by the theme.
 export type TrafficMode = "agent" | "monthly" | "fixed_days" | "manual"
 export type TrafficLimitType = "sum" | "max" | "min" | "up" | "down"
 

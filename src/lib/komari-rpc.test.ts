@@ -28,7 +28,7 @@ const nodeResponse = {
 
 afterEach(() => { clearHistoryCaches(); vi.unstubAllGlobals() })
 
-describe("Komari 1.7.0 RPC2 adapters", () => {
+describe("Komari 1.7.1 RPC2 adapters", () => {
   it("caches full ping history per node and range without rounding, and can force a refresh", async () => {
     const mock = vi.fn(async (_url: string, options: RequestInit) => {
       const { method, params } = JSON.parse(String(options.body))

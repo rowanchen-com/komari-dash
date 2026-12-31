@@ -18,7 +18,7 @@ const translate = (_: string, key: string) => key
 
 afterEach(() => { clearHistoryCaches(); vi.unstubAllGlobals() })
 
-describe("Komari 1.7.0 traffic ledger", () => {
+describe("Komari 1.7.1 traffic ledger", () => {
   it("updates only the rates from newer reports and retains server-calibrated totals", async () => {
     const latest = normalizeLatestStatuses({ a: status })
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ jsonrpc: "2.0", result: { records: [{
@@ -62,7 +62,7 @@ describe("Komari 1.7.0 traffic ledger", () => {
   })
 })
 
-describe("Komari 1.7.0 ping responses", () => {
+describe("Komari 1.7.1 ping responses", () => {
   it("discards synthetic range edges independently per task and keeps genuine loss", () => {
     const series = [
       { metric_key: "ping.latency_ms", entity_id: "a", tags: { task_id: "1" }, points: [{ time, value: 0 }] },

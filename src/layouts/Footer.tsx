@@ -28,7 +28,7 @@ export default function Footer() {
         <section className="mt-1 flex items-center gap-2 text-[13px] font-light tracking-tight text-neutral-600/50 dark:text-neutral-300/50">
           {t("Footer", "copyright")} 2020-{year}{" "}
           <a
-            href="https://github.com/hamster1963/nezha-dash"
+            href="https://github.com/rowanchen-com/komari-dash"
             target="_blank"
             rel="noreferrer"
             className="cursor-pointer font-normal underline decoration-2 decoration-yellow-500 underline-offset-2 transition-colors hover:decoration-yellow-600 dark:decoration-yellow-500/60 dark:hover:decoration-yellow-500/80"

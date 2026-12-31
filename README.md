@@ -23,7 +23,7 @@ A modern server monitoring dashboard theme for [Komari](https://github.com/komar
 
 ## Compatibility
 
-Starting with [Komari 1.7.0](https://github.com/komari-monitor/komari/releases/tag/1.7.0), each theme release uses the version number of the Komari server it targets. This build was tested with the official 1.7.0 server.
+Starting with [Komari 1.7.0](https://github.com/komari-monitor/komari/releases/tag/1.7.0), each theme release uses the version number of the Komari server it targets. This build targets and was tested with the official [Komari 1.7.1](https://github.com/komari-monitor/komari/releases/tag/1.7.1) server.
 
 Moving from a 3.x theme? The lower version number is intentional. Upload the new `KomariDash.zip` manually if the theme manager does not offer the update.
 

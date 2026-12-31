@@ -23,7 +23,7 @@
 
 ## 兼容性
 
-从 [Komari 1.7.0](https://github.com/komari-monitor/komari/releases/tag/1.7.0) 开始，主题发布版本号与适配的 Komari 官方版本号保持一致。本次构建已使用官方 1.7.0 服务端实测。
+从 [Komari 1.7.0](https://github.com/komari-monitor/komari/releases/tag/1.7.0) 开始，主题发布版本号与适配的 Komari 官方版本号保持一致。本次构建适配并已使用官方 [1.7.1](https://github.com/komari-monitor/komari/releases/tag/1.7.1) 服务端实测。
 
 从 3.x 主题升级时，版本号变小是编号规则调整。如果主题管理没有提示更新，请手动上传新版 `KomariDash.zip`。
 
