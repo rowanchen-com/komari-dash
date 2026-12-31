@@ -1,7 +1,7 @@
 import { createWriteStream, readFileSync } from "fs"
 import { resolve, dirname } from "path"
 import { fileURLToPath } from "url"
-import { ZipArchive } from "archiver"
+import archiver from "archiver"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, "..")
@@ -13,7 +13,7 @@ if (theme.version !== version || (process.env.GITHUB_REF_TYPE === "tag" && proce
 }
 
 const output = createWriteStream(resolve(root, "KomariDash.zip"))
-const archive = new ZipArchive({ zlib: { level: 9 } })
+const archive = archiver("zip", { zlib: { level: 9 } })
 
 output.on("close", () => {
   console.log(`✅ KomariDash.zip created (${(archive.pointer() / 1024).toFixed(1)} KB)`)
